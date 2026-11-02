@@ -1,0 +1,71 @@
+# Using the ESP32 best-practice guides
+
+This repository holds source-verified best-practice guides for ESP32 firmware written with the Arduino framework. Each guide is a single Markdown report. Its claims are checked against pinned library and core source, and tagged by evidence type.
+
+## The guides
+
+| Guide | Read it when you are… | Start with |
+|---|---|---|
+| [ESP32 WiFi best practices](wifi/reports/ESP32%20WiFi%20best%20practices.md) | connecting a station, handling reconnects, provisioning, NTP, TLS, enterprise WiFi, choosing band/antenna | [Reference implementation](wifi/reports/ESP32%20WiFi%20best%20practices.md#reference-implementation-final-checklist-wifi_tools-consolidated), [Pre-flight checklist](wifi/reports/ESP32%20WiFi%20best%20practices.md#pre-flight-checklist) |
+| [ESP32 WiFi errata](wifi/reports/ESP32%20WiFi%20errata.md) | debugging drops or failed joins that depend on the network: router and access-point settings (security mode, band steering, mesh, DTIM, multicast, channel changes) and the device-side symptoms that point to each | [Symptom → access-point setting](wifi/reports/ESP32%20WiFi%20errata.md#symptom--access-point-setting), [diagnostic sketch](wifi/reports/ESP32%20WiFi%20errata.md#reference-implementation-diagnostic-sketch) |
+| [ESP8266 WiFi configuration options](wifi/reports/ESP8266%20WiFi%20configuration%20options.md) | fitting WiFi to an ESP8266 without USB serial: what `persistent`, `begin()`, `mode()`, sleep and `WiFiMulti` actually do on core 3.1.2, stored-credential fallback, and a recovery updater | [Reference implementation: three-stage connect](wifi/reports/ESP8266%20WiFi%20configuration%20options.md#reference-implementation-three-stage-connect-with-a-recovery-updater), [Pre-flight checklist](wifi/reports/ESP8266%20WiFi%20configuration%20options.md#pre-flight-checklist-for-an-esp8266-without-usb) |
+| [pairble provisioning review](wifi/reports/pairble%20provisioning%20review.md) | evaluating or adopting pairble, provisioning over BLE without an app, or reusing its stored-network recovery pattern | [Worth copying](wifi/reports/pairble%20provisioning%20review.md#worth-copying-whatever-you-provision-with), [Bug list](wifi/reports/pairble%20provisioning%20review.md#bug-list-for-submission) |
+| [ESP32 Bluetooth best practices](bluetooth/reports/ESP32%20Bluetooth%20best%20practices.md) | choosing a chip and host stack (NimBLE vs Bluedroid), building a GATT server or client, pairing/bonding, power, WiFi+BLE coexistence, Classic audio/serial | [Practice 1: know your silicon](bluetooth/reports/ESP32%20Bluetooth%20best%20practices.md#practice-1-know-your-silicon-before-you-choose-a-radio-feature), [Reference implementation A (server)](bluetooth/reports/ESP32%20Bluetooth%20best%20practices.md#reference-implementation-a-nimble-gatt-server) and [B (client)](bluetooth/reports/ESP32%20Bluetooth%20best%20practices.md#reference-implementation-b-nimble-gatt-client) |
+| [ESP32 Bluetooth novel implementations](bluetooth/reports/ESP32%20Bluetooth%20novel%20implementations.md) | looking for prior art beyond tutorials: audio, HID hosts and bridges, Find My interop, mesh, LE Audio on new silicon | [Reusable techniques worth stealing](bluetooth/reports/ESP32%20Bluetooth%20novel%20implementations.md#reusable-techniques-worth-stealing) |
+| [ESP32 GUI best practices](GUI/reports/ESP32%20GUI%20best%20practices.md) | drawing dashboards on TFT/AMOLED panels with TFT_eSPI or Arduino_GFX: sprites, PSRAM, smooth fonts, redraw-on-change, keeping network I/O off the render loop, scrolling graphs, on-screen confirms, LCD burn-in | [Reference implementation](GUI/reports/ESP32%20GUI%20best%20practices.md#reference-implementation-ui-mon-skeleton-trimmed), [Pre-flight checklist](GUI/reports/ESP32%20GUI%20best%20practices.md#pre-flight-checklist) |
+| [ESP8266 small display memory and performance](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md) | fitting a 240x240 SPI panel, a web server and TLS to a cloud API into an ESP8266's 80 KB of RAM: redraw on change without a framebuffer, the TLS heap budget and guard, `BearSSL::CertStore`, the IRAM second heap, literals in flash, reading memory over HTTP | [Practice 3: budget TLS](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md#practice-3-budget-tls-before-anything-else-and-check-the-budget-the-way-bearssl-allocates), [Pre-flight checklist](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md#pre-flight-checklist) |
+
+The ESP8266 small-display note uses the GUI guide's tags ((s) source, (m) measured, (h) hardware) and its numbered-practice form, without a reference implementation or a choosing-patterns section; it is pinned to ESP8266 Arduino core 3.1.2 and TFT_eSPI 2.5.43, and its measurements come from one private ESP8266 field project, not from UI-mon. The ESP8266 WiFi configuration note uses core-verified (b), reverse-engineered (r), project-source (p), hardware/vendor (h) and field (f) tags; it is pinned to core 3.1.2 and its one field event is a first flash without a serial fallback.
+
+The WiFi errata is about the network side: what to change on the router, and how to tell from the device which setting to look at. Its vendor statements were checked on 2026-10-20, and router interfaces change often.
+
+The Bluetooth novel-implementations report is a descriptive survey, dated 2026-09-19, not a set of rules. Use it alongside the Bluetooth best-practices guide.
+
+## How each guide is laid out
+
+The WiFi, Bluetooth best-practices and GUI guides share one layout:
+
+1. **How to read this guide.** Defines the evidence tags and the exact versions checked.
+2. **Numbered practices.** Each gives **What** to do, **Why** (with sources) and **How** (code).
+3. **Reference implementation.** A consolidated sketch that applies the practices.
+4. **Reference and decision tables**, plus **Choosing patterns by deployment scenario** (or display type).
+5. **Pre-flight checklist** and **Common mistakes to avoid.** Review these before shipping.
+6. **Sources.**
+
+For a quick pass, read the opening summary, then the checklist. Follow a checklist item back to its practice when you need the reasoning.
+
+## Evidence tags
+
+Every non-obvious claim carries a tag. The letters differ by guide, so check that guide's "How to read" section. The common ones are:
+
+| Tag | Meaning | Used in |
+|---|---|---|
+| (a) | Ohio IoT recommends: from the channel's videos or example repos | WiFi |
+| (b) / (s) | Core or library source does this: verified by reading pinned source | WiFi and WiFi errata (b), GUI (s) |
+| (c) | Not covered by Ohio IoT; core-verified facts only | WiFi |
+| (e) | Primary source: Espressif docs, core source, or the library's own docs | Bluetooth |
+| (v) | Validated in the field: production repos, community measurement (in GUI, Volos project source) | all |
+| (h) | Hardware fact from a datasheet or vendor page (in WiFi errata: anything Espressif states) | WiFi, WiFi errata, Bluetooth, ESP8266 note |
+| (d) | Access-point vendor documentation: setting names, defaults and recommendations, dated | WiFi errata |
+| (f) / (m) | Measured on real hardware in UI-mon (ESP32-S3); in the ESP8266 note, (m) is measured on one ESP8266 field project | WiFi (f), GUI (m), ESP8266 note (m) |
+| (t) | Bench-tested: measured on up to ten ESP32-family boards with one access-point or firmware setting changed | WiFi errata |
+
+Claims marked **inference** or **unverified** are exactly that. Treat them as leads, not facts.
+
+## Versions the guides are pinned to
+
+- **arduino-esp32 3.3.12**, commit `94afccf` (ESP-IDF 5.5). All three best-practice guides use it.
+- **NimBLE-Arduino 2.x**; the API and config names are checked against **2.5.0**.
+- **TFT_eSPI 2.5.43** (tag `V2.5.43`, commit `6ae4c97`) and **Arduino_GFX 1.6.8**.
+- **ESP8266 Arduino core 3.1.2** (PlatformIO `framework-arduinoespressif8266 3.30102.0`, `espressif8266 4.2.1`), for the two ESP8266 notes.
+
+Source links include commit SHAs and line ranges. On a different core or library version, re-check any (b)/(s)/(e) claim before relying on it. Hardware-support statements carry the date they were checked.
+
+## Supporting material
+
+- `*/research_notes/` holds the raw research each guide was built from: video findings, repo READMEs, source excerpts and field notes. These are source records, not guidance. Where a note conflicts with its report, the report is the corrected version.
+- Quoted third-party material and its licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Limits
+
+The guides are source and documentation research. Field measurements come from one project per chip (UI-mon on an ESP32-S3; one ESP8266 project for the ESP8266 note) and do not carry over as constants to other boards. Radio coexistence, battery life and long-outage recovery have not been tested on hardware. The guides say so where it matters.

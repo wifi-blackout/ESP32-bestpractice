@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# Internal working files (not part of the published guides)
+.claude/
+CLAUDE_tasks/
+*/CLAUDE_tasks/
+PUBLISH_MANIFEST.md
+
+# Full third-party video transcripts: research input only, not redistributed
+wifi/research_notes/ESP32 WiFi best practices/transcripts/
+
+# WiFi validator firmware and test tracker: private for now
+wifi_validator/
+
+# Research caches (not part of published guides)
+github-research/

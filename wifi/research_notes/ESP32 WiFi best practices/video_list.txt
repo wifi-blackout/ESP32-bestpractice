@@ -1,0 +1,51 @@
+kI4rFemShu0|Secure Your MCP Server With an Auth Key|592|NA
+oN7_95OixDY|Deploy Your IoT Apps with Docker and Bash Scripts|814|NA
+MfQx2uX6iCU|Connect AI To Your Server in Just 50 Lines|784|NA
+hbYxTOrQh28|Get Your IoT Apps Into Docker|940|NA
+QElHbEqnipQ|Connect AI to Your IoT with MCP|405|NA
+QugvXITQGk8|MQTT beats HTTP for Microservices|777|NA
+-y9t_G4qmDM|Bring your IoT Dashboard to Life with Socket.IO|880|NA
+nBqrXXFMb9M|ESP32 Talks to NodeJS w/ MQTT.js|1105|NA
+9Hr9WT4XeY4|IoT Dashboard with Plain HTML|1144|NA
+e2kU9rSuYTk|Building The OhioIoT Platform|132|NA
+svpc9iLGmmA|Auto-Generate Device ID's on ESP32|627|NA
+dwZXmg1UIE0|MQTT 💬 ESP32 Next-Level Library - Using PubSubClient.h|1461|NA
+qAVvcgSNurM|A Pizza Box for Christmas - ESP32, MQTT, and the Dominoes Pizza API|1029|NA
+4EepjfH34uk|MQTT - 💬 ESP32 Message Handler - PubSubClient.h|773|NA
+zIIw5Pvrufo|MQTT - 💬 ESP32 Subscribe Using PubSubClient.h|871|NA
+ahzX8AzNy48|MQTT - 💬 ESP32 Publish Using PubSubClient.h|954|NA
+Jgq480yQDJo|MQTT - 💬 ESP32 Connect Using PubSubClient.h|910|NA
+dioklKf22XY|MQTT - Running Mosquitto in Docker|683|NA
+k9CnF3siO6s|MQTT - Your First Broker - a deeper look|1346|NA
+ggkNcxTs2Pc|One-Click Provisioning for ESP32 Using Puppeteer|886|NA
+KfPEm5m-Xdc|WHEN to Run Your ESP32 Provisioner|1240|NA
+rn4CZpfgST4|ESP32 Provisioning 🛠️ - Store Your Credentials With #Preferences.h|837|NA
+84m80RYoLmE|ESP32 Provisioning 🛠️ - Captive Portal|743|NA
+UBM_KC4RHlo|ESP32 Provisioning with Custom HTML|911|NA
+joSQdGQZj2Q|ESP32 Provisioning 🛠️ - Write Your Own in 100 Lines|1407|NA
+He9YtNsHtYU|ESP32 WiFi - Your Next-Level Library|1524|NA
+nk0qH0ebe_I|ESP32 WiFi - Get Credentials Out Of Your Source Code|1022|NA
+Ie_zWN5bujE|ESP32 WiFi - Reconnect The Right Way|1105|NA
+ByqUEEmW6Do|ESP32 WiFi - Speed Up Your Loop (50x) by Using Events to Check Your Connection|1397|NA
+AT4uNl0lJK8|ESP32 WiFi - Use Events To Track Your Connection|1698|NA
+EPPlUfZO9ns|PlatformIO for Arduino IDE Users|1119|NA
+7vLjK9t-uZY|Where Your Arduino Libraries Go|1176|NA
+lveYIX73R7g|Ditch Your Arduino IDE Tabs: Write Libraries|1209|NA
+PPRGWt1IPnE|PlatformIO:  Time to Switch?    ...YES|1209|NA
+uQufpfmvwN8|Find Your Raspberry Pi with Nmap and NodeJS|452|NA
+0TA-6QaofE8|Remote SSH to Raspberry Pi With Ngrok - The Code (Part 2/2)|843|NA
+KIwN5h-0oLs|Remote SSH to Raspberry Pi With Ngrok - The Concept (Part 1/2)|267|NA
+OEFCEQaIICU|The Sublime Satisfaction of SMD Soldering on Saturday|60|NA
+hIUoq44rr8s|Better Range with XBee 900 MHz radios|788|NA
+-L2KGfnfcpU|A Very Smart Thermostat with ESP32 + MQTT|705|NA
+RM3f05V1kQQ|Humidor Monitoring in Seoul - "The Halmidor"|86|NA
+ATl2VOMPwmQ|OwnTracks Open-Source Location Tracking:  "Soohee's Ride to Work"|58|NA
+OD3jI-nyHNo|Order a Dominos Pizza with JavaScript|1348|NA
+IErJtrHymFc|Sensing Yellow Dust in Seoul|628|NA
+Lf2sPfq8C3A|Around The World in 1/4 Second with Socket.IO|583|NA
+aa8HtvsBCqA|Fixing my IoT Garden Lights - Arduino + XBee|140|NA
+lJoqxoo1JIM|OhioIoT - Splash|16|NA
+UCr7F-2kdEg|Google Home Web Hooks - Sunsetted in 2023.  Why?|32|NA
+8eef6ej-HVE|Arduino HX711 Bathroom Scale - Pretty Accurate, eh?|26|NA
+iAQs6AqfHHk|Text Recognition with Raspberry Pi Cam and Microsoft Azure|28|NA
+wDJMvYhTUi0|Blinking an LED from 6,500 miles away - Early IoT Days|42|NA
