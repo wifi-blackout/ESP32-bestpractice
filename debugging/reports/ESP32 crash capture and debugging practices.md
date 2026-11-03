@@ -8,7 +8,7 @@ Field notes from one ESP32-S3 appliance, a NerdMiner_v2 fork on a LilyGo T-Displ
 |---|---|
 | (b) | Verified by reading pinned core or SDK source: arduino-esp32 2.0.14 (framework-arduinoespressif32 3.20014.231204) on ESP-IDF 4.4.6, prebuilt `esp32s3/qio_opi` sdkconfig |
 | (e) | Espressif documentation or tool behaviour |
-| (f) | Measured in the field on the NerdMiner fork (`wifi-blackout/NerdMiner_v2`, branch `serial-config`, builds wb6 to wb11, 2026-10-24 to 2026-11-03) |
+| (f) | Measured in the field on the NerdMiner fork (a private fork of NerdMiner_v2, builds wb6 to wb11, 2026-10-24 to 2026-11-03) |
 | (i) | Inference or recommendation from this write-up |
 
 Versions matter here. arduino-esp32 3.x moved to ESP-IDF 5.x, where the panic handler, core-dump format and `esp_task_wdt` API changed. The mechanisms below exist on both, but check line references and API names against your core before relying on them.

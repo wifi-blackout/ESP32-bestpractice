@@ -28,7 +28,7 @@ Notable changes to the guides, newest first. Each correction was checked against
 ## 2026-11-03: Crash capture and debugging guide
 
 - Added `debugging/reports/ESP32 crash capture and debugging practices.md`: field notes from a NerdMiner_v2 fork on a LilyGo T-Display S3 AMOLED (arduino-esp32 2.0.14, ESP-IDF 4.4.6) that rebooted seven times in three days without a usable record. Ten practices: a reset-reason ring paired with a previous-run snapshot in RTC memory; a timestamped, reconnecting serial logger pinned to the right port; where panic output goes; archiving the ELF of every flashed build by version and SHA prefix; which crash classes leave a core dump (interrupt-watchdog resets did not, because the watchdog fires again during the partition erase); decoding with matching tools; deliberate crash tests for all three classes; the inherited watchdog configuration; cross-core starvation on the shared SHA/AES lock after re-pinning tasks; and a service-side health signal. With a trimmed reference implementation, checklist and common mistakes.
-- Linked from the README and USAGE; NerdMiner_v2 (MIT) recorded in `THIRD_PARTY_NOTICES.md`. The fork branch the guide cites had not been pushed when checked, and the guide says so.
+- Linked from the README and USAGE; NerdMiner_v2 (MIT) recorded in `THIRD_PARTY_NOTICES.md`. The fork the guide cites is a private repository, and the guide says so; its reference implementation is the reachable form of that code.
 
 ## 2026-11-03: Appliance case study re-reviewed against the pinned source
 
