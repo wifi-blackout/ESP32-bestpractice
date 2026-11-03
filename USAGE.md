@@ -1,6 +1,6 @@
 # Using the ESP32 best-practice guides
 
-This repository holds source-verified best-practice guides for ESP32 firmware written with the Arduino framework. Each guide is a single Markdown report. Its claims are checked against pinned library and core source, and tagged by evidence type.
+This repository holds source-verified best-practice guides for ESP32 firmware written mostly with the Arduino framework, plus one ESP-IDF appliance case study. Each is a single Markdown report. Its claims are checked against pinned library and core source, and tagged by evidence type.
 
 ## The guides
 
@@ -14,8 +14,11 @@ This repository holds source-verified best-practice guides for ESP32 firmware wr
 | [ESP32 Bluetooth novel implementations](bluetooth/reports/ESP32%20Bluetooth%20novel%20implementations.md) | looking for prior art beyond tutorials: audio, HID hosts and bridges, Find My interop, mesh, LE Audio on new silicon | [Reusable techniques worth stealing](bluetooth/reports/ESP32%20Bluetooth%20novel%20implementations.md#reusable-techniques-worth-stealing) |
 | [ESP32 GUI best practices](GUI/reports/ESP32%20GUI%20best%20practices.md) | drawing dashboards on TFT/AMOLED panels with TFT_eSPI or Arduino_GFX: sprites, PSRAM, smooth fonts, redraw-on-change, keeping network I/O off the render loop, scrolling graphs, on-screen confirms, LCD burn-in | [Reference implementation](GUI/reports/ESP32%20GUI%20best%20practices.md#reference-implementation-ui-mon-skeleton-trimmed), [Pre-flight checklist](GUI/reports/ESP32%20GUI%20best%20practices.md#pre-flight-checklist) |
 | [ESP8266 small display memory and performance](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md) | fitting a 240x240 SPI panel, a web server and TLS to a cloud API into an ESP8266's 80 KB of RAM: redraw on change without a framebuffer, the TLS heap budget and guard, `BearSSL::CertStore`, the IRAM second heap, literals in flash, reading memory over HTTP | [Practice 3: budget TLS](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md#practice-3-budget-tls-before-anything-else-and-check-the-budget-the-way-bearssl-allocates), [Pre-flight checklist](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md#pre-flight-checklist) |
+| [Networked appliance case study](appliance/reports/ESP32%20networked%20appliance%20best%20practices.md) | turning a USB peripheral into a network appliance: staleness and health, USB host recovery and VBUS switching, descriptor-driven HID parsing, serving NUT, PSRAM placement for TLS, signed OTA with earned rollback, privacy defaults, and board-level lessons | [Practice 1: make staleness visible](appliance/reports/ESP32%20networked%20appliance%20best%20practices.md#practice-1-make-staleness-visible-and-never-let-no-data-look-like-a-healthy-zero), [Pre-flight checklist](appliance/reports/ESP32%20networked%20appliance%20best%20practices.md#pre-flight-checklist) |
 
 The ESP8266 small-display note uses the GUI guide's tags ((s) source, (m) measured, (h) hardware) and its numbered-practice form, without a reference implementation or a choosing-patterns section; it is pinned to ESP8266 Arduino core 3.1.2 and TFT_eSPI 2.5.43, and its measurements come from one private ESP8266 field project, not from UI-mon. The ESP8266 WiFi configuration note uses core-verified (b), reverse-engineered (r), project-source (p), hardware/vendor (h) and field (f) tags; it is pinned to core 3.1.2 and its one field event is a first flash without a serial fallback.
+
+The networked appliance case study is different in kind: it is one ESP-IDF project (`aronreid/ups-to-esp32`) analysed at a pinned commit, not a survey or a reference implementation. It uses (p) project-source, (h) hardware-note, (e) external-documentation and (i) inference tags. Nothing in it was built or run for this repository; its measurements are the project author's.
 
 The WiFi errata is about the network side: what to change on the router, and how to tell from the device which setting to look at. Its vendor statements were checked on 2026-10-20, and router interfaces change often.
 
@@ -32,7 +35,7 @@ The WiFi, Bluetooth best-practices and GUI guides share one layout:
 5. **Pre-flight checklist** and **Common mistakes to avoid.** Review these before shipping.
 6. **Sources.**
 
-For a quick pass, read the opening summary, then the checklist. Follow a checklist item back to its practice when you need the reasoning.
+The networked appliance case study uses the numbered-practice form but has no reference implementation: it analyses one external project and links to its source. For a quick pass, read the opening summary, then the checklist. Follow a checklist item back to its practice when you need the reasoning.
 
 ## Evidence tags
 
@@ -43,7 +46,9 @@ Every non-obvious claim carries a tag. The letters differ by guide, so check tha
 | (a) | Ohio IoT recommends: from the channel's videos or example repos | WiFi |
 | (b) / (s) | Core or library source does this: verified by reading pinned source | WiFi and WiFi errata (b), GUI (s) |
 | (c) | Not covered by Ohio IoT; core-verified facts only | WiFi |
-| (e) | Primary source: Espressif docs, core source, or the library's own docs | Bluetooth |
+| (e) | Primary source: Espressif docs, core source, or the library's own docs | Bluetooth, appliance case study |
+| (p) | Project source: firmware, config or docs at a pinned commit | appliance case study |
+| (i) | Inference or recommendation from this repository, not a claim about a third-party project | appliance case study |
 | (v) | Validated in the field: production repos, community measurement (in GUI, Volos project source) | all |
 | (h) | Hardware fact from a datasheet or vendor page (in WiFi errata: anything Espressif states) | WiFi, WiFi errata, Bluetooth, ESP8266 note |
 | (d) | Access-point vendor documentation: setting names, defaults and recommendations, dated | WiFi errata |
@@ -58,6 +63,7 @@ Claims marked **inference** or **unverified** are exactly that. Treat them as le
 - **NimBLE-Arduino 2.x**; the API and config names are checked against **2.5.0**.
 - **TFT_eSPI 2.5.43** (tag `V2.5.43`, commit `6ae4c97`) and **Arduino_GFX 1.6.8**.
 - **ESP8266 Arduino core 3.1.2** (PlatformIO `framework-arduinoespressif8266 3.30102.0`, `espressif8266 4.2.1`), for the two ESP8266 notes.
+- **`aronreid/ups-to-esp32`** at commit `5f875f7d2f668cd6eab8013ebcae739b40b007dd` (2026-10-31), built with ESP-IDF 5.5.5, for the networked appliance case study only.
 
 Source links include commit SHAs and line ranges. On a different core or library version, re-check any (b)/(s)/(e) claim before relying on it. Hardware-support statements carry the date they were checked.
 

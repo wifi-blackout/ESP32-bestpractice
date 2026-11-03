@@ -2,6 +2,12 @@
 
 Notable changes to the guides, newest first. Each correction was checked against primary sources (pinned library or core source, vendor documentation) before it went in.
 
+## 2026-11-02: Networked appliance case study
+
+- Added `appliance/reports/ESP32 networked appliance best practices.md`, an analysis of `aronreid/ups-to-esp32` at commit `5f875f7` and the transferable practices for turning a USB peripheral into an unattended network appliance: staleness and health, USB host recovery, descriptor-driven HID parsing, serving a standard protocol (NUT), PSRAM placement for TLS, signed OTA with earned rollback, privacy defaults, and board-level lessons.
+- Linked the case study from the README and USAGE, and recorded the project's GPL-3.0-or-later firmware and CERN-OHL-S v2 Rev A hardware in `THIRD_PARTY_NOTICES.md` as described, not reproduced. The report is ESP-IDF-focused and includes an explicit Arduino 3.3.12 bridge section.
+- No project code was copied: every claim links to the pinned source, and the report states what it did not build or test.
+
 ## 2026-11-01: Publication preparation
 
 - Moved the ESP8266 WiFi configuration note from the repository root to `wifi/reports/ESP8266 WiFi configuration options.md`, and linked it from the README and USAGE. It is a separate note from the ESP8266 small-display note, not a duplicate.
