@@ -127,6 +127,19 @@ Pass criteria for each run: the expected first line on the console, a backtrace 
 
 **How.** Query the pool or service API, not the device, and log the sample time. Pair it with ping latency: averages of 500 to 700 ms with 1 s spikes on this device matched the Wi-Fi modem-sleep symptom described in the [WiFi errata](../../wifi/reports/ESP32%20WiFi%20errata.md#4-power-save-dtim-and-u-apsd) (f). Note that mDNS can work for one tool and fail for another on the same host at the same moment: `ping nerdminer.local` resolved from the system cache while `espota.py` got no answer; uploading by IP address succeeded (f). Keep the IP handy.
 
+## Practice 11: never write a time-series record with a clock you have not trusted yet
+
+**What.** A log that will be read later against wall-clock time (a battery curve, a reset ring, a sensor history) must not take a sample until the clock has been set from NTP or a battery-backed RTC. Either wait, or record provisional entries against a monotonic counter and back-stamp them once the clock arrives.
+
+**Why.** At boot the ESP32 system clock starts at the epoch unless something set it. An entry written in that window carries a 1970 date, sorts to the front of every ring and dump, and is indistinguishable from a real sample once the file is on a laptop. (f) The battery history in this project waits for NTP; the cost is at most the few minutes between power-on and the first fix, and only after a power loss. The S3 keeps its system time in the RTC domain across software, watchdog and panic resets (b), so after a crash the clock is still valid and the first entry after the reboot is correctly stamped. A board without an external RTC (this one has none; see Practice 8 on the hardware you have) loses the clock only when power is removed.
+
+**How.** Two designs, pick by what the log is for:
+
+- **Wait for the clock.** Simplest and what this project does. Gate the sampler on a sync flag that the NTP code sets, and on `time(NULL)` being past a build-time floor (say 1.6 billion seconds), since a flag alone does not survive a reboot of the NTP module's state. The first entry after power-on is a few minutes late; nothing is ever wrong.
+- **Back-stamp from boot.** When the pre-NTP window matters (a device that logs the power-up itself, a boot that may never reach the network), record each early entry with the boot counter and the monotonic uptime from `esp_timer_get_time()`, and mark it provisional. When the first fix arrives, every provisional entry of this boot becomes `fix_epoch - (fix_uptime - entry_uptime)` and is rewritten in place. Entries from an earlier boot that never got a fix stay provisional and are shown as "boot N + uptime" in the dump, never as a date. On SPIFFS the rewrite is a seek and an 8-byte write per entry, the same cost as the original sample. (i)
+
+The reset ring in Practice 1 is the back-stamp design in miniature: the heartbeat stores the last known epoch in RTC memory, so the entry written at the next boot carries the time the previous run was last seen, not the time the new boot happened to have.
+
 ## Reference implementation (trimmed)
 
 Console commands, Arduino, arduino-esp32 2.0.14:
@@ -220,6 +233,7 @@ esp_sha_release_hardware();
 - Watchdog facts written down: which tasks are subscribed, which idle tasks are watched, what `enableLoopWDT` and `disableCore0WDT` do in your sketch.
 - After any core-affinity or priority change: OTA finalize time and TLS fetch time measured before and after; task start lines print their core.
 - One remote health signal (service-side) checked on a schedule; comparisons use a long enough average.
+- Time-series logs either wait for NTP or back-stamp provisional entries; no 1970 dates can reach a dump.
 
 ## Common mistakes to avoid
 
@@ -232,6 +246,7 @@ esp_sha_release_hardware();
 - Using `--after hard_reset` on an S3 over native USB on macOS; it can stay in download mode.
 - Treating a timed-out OTA upload as failed without checking the board: here the image was complete and the board rebooted into it minutes later.
 - Pinning a task that holds a hardware lock to its own core without checking who else needs that lock.
+- Logging timestamped records before the clock is set. They look like real samples from 1970 and sort first in every dump.
 
 ## Sources
 
@@ -242,4 +257,4 @@ Links as of 2026-11-03; not re-fetched for this document.
 - esptool `read-flash` and `--after` options: https://docs.espressif.com/projects/esptool/en/latest/esp32s3/
 - arduino-esp32 2.0.14, `cores/esp32/esp32-hal-misc.c` (`disableCore0WDT`, `enableLoopWDT`, rollback hooks) and `tools/sdk/esp32s3/qio_opi/include/sdkconfig.h`: https://github.com/espressif/arduino-esp32/tree/2.0.14
 - ESP-IDF `components/esp_hw_support/port/esp32s3/esp_crypto_lock.c` (one lock for SHA, AES and crypto DMA) and `components/mbedtls/port/sha/dma/sha.c` (`esp_sha_acquire_hardware`)
-- NerdMiner_v2 upstream: https://github.com/BitMaker-hub/NerdMiner_v2; the fork these notes come from: https://github.com/wifi-blackout/NerdMiner_v2 (`src/resetlog.cpp`, `src/SerialConfig.cpp`, `src/ota.cpp`, `post_build_merge.py`, `tools/serial_log.py`). The `serial-config` branch had not been pushed when this was checked on 2026-11-03; until it is, only `post_build_merge.py` on `main` is reachable.
+- NerdMiner_v2 upstream: https://github.com/BitMaker-hub/NerdMiner_v2. The fork these notes come from (`src/resetlog.cpp`, `src/SerialConfig.cpp`, `src/ota.cpp`, `src/battlog.cpp`, `post_build_merge.py`, `tools/serial_log.py`) lives in a private repository; the reference implementation above is the reachable form of it.
