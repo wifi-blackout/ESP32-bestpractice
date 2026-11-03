@@ -50,6 +50,10 @@ The GUI guide and `GUI/research_notes/ESP32 GUI best practices/volos_repos.md` q
 
 The project in turn vendors or depends on other work, including NUT, MicroLink, wireguard-lwip and ESP-IDF. Those relationships are documented in the project itself and are not restated here as license conclusions.
 
+## NerdMiner_v2 (MIT)
+
+[`debugging/reports/ESP32 crash capture and debugging practices.md`](debugging/reports/ESP32%20crash%20capture%20and%20debugging%20practices.md) comes from a fork of [BitMaker-hub/NerdMiner_v2](https://github.com/BitMaker-hub/NerdMiner_v2), Copyright (c) 2023 Bitmaker, MIT License (the same permission notice as above). The guide describes the upstream firmware's behaviour (its watchdog calls, its read of the coredump partition offset) and reproduces no upstream code. The reference implementation it shows (reset log, crash-test and coredump console commands, the post-build ELF archive, the cooperative crypto-lock release) is the fork author's own addition and is covered by this repository's MIT license; the one line elided as "hash one nonce" is upstream's.
+
 ## Libraries and frameworks quoted for reference
 
 Short excerpts, API signatures and line-referenced links come from the following projects. Each remains under its own license:
@@ -63,5 +67,18 @@ Short excerpts, API signatures and line-referenced links come from the following
 | [moononournation/Arduino_GFX](https://github.com/moononournation/Arduino_GFX) | BSD (Adafruit GFX-derived); see its `LICENSE` |
 | [meshtastic/firmware](https://github.com/meshtastic/firmware) | GPL-3.0 (described, not reproduced) |
 | [networkupstools/nut](https://github.com/networkupstools/nut) | GPL-2.0-or-later, with per-file exceptions listed in its `COPYING` (protocol described, no code reproduced) |
+| [espressif/esp-coredump](https://github.com/espressif/esp-coredump) | Apache-2.0 (host tool, invoked, not reproduced) |
+| [Xinyuan-LilyGO/T-Display-S3](https://github.com/Xinyuan-LilyGO/T-Display-S3), [LilyGo-AMOLED-Series](https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series), [LilyGoLib](https://github.com/Xinyuan-LilyGO/LilyGoLib), [LilyGo-Display-IDF](https://github.com/Xinyuan-LilyGO/LilyGo-Display-IDF) | MIT (READMEs and FAQs described and linked; a two-line GPIO15 snippet from the FAQ is quoted) |
+| [Xinyuan-LilyGO/lilygo_device_driver](https://github.com/Xinyuan-LilyGO/lilygo_device_driver), [lilygo_device_driver_example](https://github.com/Xinyuan-LilyGO/lilygo_device_driver_example), [Llgok/cpp_bus_driver](https://github.com/Llgok/cpp_bus_driver) | GPL-3.0 (described and linked, no code reproduced) |
+| [m5stack/M5Unified](https://github.com/m5stack/M5Unified), [m5stack/M5GFX](https://github.com/m5stack/M5GFX) | MIT (M5GFX bundles LovyanGFX, FreeBSD); described and linked |
+| [espressif/esp-bsp](https://github.com/espressif/esp-bsp) | Apache-2.0 per component; described and linked |
+| [waveshareteam](https://github.com/waveshareteam) board repositories (ESP32-S3-Touch-AMOLED-2.06, ESP32-P4-Platform, ESP32-display-support) | Apache-2.0; described and linked |
+| [adafruit/Adafruit-GFX-Library](https://github.com/adafruit/Adafruit-GFX-Library), [Adafruit_ILI9341](https://github.com/adafruit/Adafruit_ILI9341) | BSD / MIT; described and linked |
+| [Seeed-Studio/Seeed_Arduino_RoundDisplay](https://github.com/Seeed-Studio/Seeed_Arduino_RoundDisplay) | MIT; described and linked |
+| [DFRobot/DFRobot_GDL](https://github.com/DFRobot/DFRobot_GDL) | MIT; described and linked |
+| [sparkfun/SparkFun_Thing_Plus_ESP32-S3](https://github.com/sparkfun/SparkFun_Thing_Plus_ESP32-S3) | CC BY-SA 4.0 hardware, MIT code; described and linked |
+| [witnessmenow/ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display) | MIT; described and linked, no `User_Setup.h` or example code reproduced |
+| [rzeldent/esp32-smartdisplay](https://github.com/rzeldent/esp32-smartdisplay), [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton), [esp32-smartdisplay-demo](https://github.com/rzeldent/esp32-smartdisplay-demo) | GPL-3.0; described and linked, no code reproduced |
+| [espressif/esptool](https://github.com/espressif/esptool) | GPL-2.0 (host tool, invoked, not reproduced) |
 
 Product names and trademarks belong to their owners.

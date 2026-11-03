@@ -32,6 +32,8 @@ Every non-obvious claim carries one of three tags.
 - UI-mon is a router WAN monitor running on a Guition **JC3248W535**: ESP32-S3 N16R8, AXS15231B 320x480 QSPI panel, 8 MB octal PSRAM, built with pioarduino 55.03.312-1.
 - The method and raw numbers are in `research_notes/ESP32 GUI best practices/uimon_field_notes.md`.
 
+**(d) Vendor documentation** marks a board maker's README, FAQ or example, read on the date given. It is the maker's claim, not something verified against the core here. Used in Practice 15 and the rows it adds to the tables; the LilyGO repositories are pinned to commits in the Sources.
+
 One caveat on versions: **the PlatformIO registry's TFT_eSPI 2.5.43 is not the git tag `V2.5.43`.**
 - The registry package is commit `cbf06d7` (2023-12-22). The tag was placed four commits later (2024-03-04).
 - The rendering code is identical. In `TFT_eSPI.cpp` past line 3155, the tag's line numbers are the registry copy's plus 2.
@@ -604,6 +606,44 @@ def width(ttf, px, s):
 - **Draw progress from the update callback.** An OTA upload blocks `loop()`, so redraw from ArduinoOTA's `onProgress`. Throttle it to every 5 % and to 100 %, because each full-frame push costs 44 ms and slows the upload.
 - **A WiFi QR code for setup.** A `WIFI:T:WPA;S:<ssid>;P:<pass>;;` QR code lets a phone join a setup network in one scan. Escape `\ ; , : "` in the fields. IDF's `esp_qrcode_generate()` hands the matrix to a callback and frees it afterwards, so copy it out, and regenerate only when the text changes.
 
+## Practice 15: bring the board up with the vendor's own example before writing any UI
+
+**What.** On a new board, before the first line of your own display code, flash the maker's known-good firmware or example and watch it drive the panel, the touch controller and the backlight. Keep that build around and go back to it whenever "nothing on the screen" appears later. Then copy the example's pin map, power-enable sequence and IDE or `platformio.ini` settings into your project, and only then start replacing its drawing with yours.
+
+**Why (d).** The maker's own troubleshooting order says the same. LilyGO's T-Display-S3 FAQ answers "uploads but nothing is displayed" with: run the `Arduino_GFXDemo` example first, and if it shows nothing the problem is hardware; if it works and TFT_eSPI does not, the TFT_eSPI `User_Setup_Select.h` edit has been overwritten (a library update does that). Its last resort is the factory firmware in the repo's `firmware/` folder, and the AMOLED series README says the same ([T-Display-S3 README, FAQ 2, 3 and 6](https://github.com/Xinyuan-LilyGO/T-Display-S3/blob/1cc41eb1c76b2f3215130a3dd64e7138ce00b482/README.md), [LilyGo-AMOLED-Series README, FAQ 2](https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/blob/e17360cecd7ed9085463b981581172e53dfa1740/README.MD), both read 2026-11-03). Without that step, every pin, bus, rotation or power mistake in your code looks like a dead panel.
+
+The same READMEs carry board facts that are easy to lose and that no library error message will point at (d):
+- **T-Display-S3: GPIO15 is the peripheral power enable.** Set it high before touching the LCD, or on battery and 5 V header power the screen stays dark. The battery ADC reads nothing while USB-C is plugged in.
+- **USB CDC on boot and no USB host.** Both READMEs say a board built with `ARDUINO_USB_CDC_ON_BOOT` waits for USB access at start-up when it is powered from a battery or the 5 V pin, and tell you to build with `-UARDUINO_USB_CDC_ON_BOOT` for a deployed board, which moves `Serial` to GPIO43/44. This guide has not checked that claim against the core; treat it as a test to run, not a fact.
+- **T4-S3: GPIO18 is the display TE pin**; do not reuse it.
+- **Dependency pins.** The AMOLED README asks for lvgl 8.4.0 and SensorLib 0.2.4, with one example on lvgl 9; the T-Display-S3 README notes that TFT_eSPI's driver for that board's 8-bit parallel bus does not work on arduino-esp32 cores above 2.0.14 ([TFT_eSPI#3329](https://github.com/Bodmer/TFT_eSPI/issues/3329), opened 2024-05-16 and still open on 2026-11-03). That is why some field projects on this board are still on the 2.0.x core; UI-mon avoids the issue only because TFT_eSPI never owns its panel (Practice 2). The `LilyGo T-Display-S3` board definition fixes the partition table at 3 MB app, so pick `ESP32S3 Dev Module` when you need another layout.
+- **AMOLED-Lite (1.47") has no hardware rotation.** Rotate in the sprite (Practice 2's gotcha) or design for portrait.
+
+**A bring-up ladder worth copying (d).** LilyGO's newest example set, `lilygo_device_driver_example`, is ESP-IDF 5.5 only and currently covers five boards, all ESP32-P4 or ESP32-C5 (T-Display-P4, T-Display-P4-Air, T-Glasses-P4, T-Spe, T-CAN485-C5, from its driver's [Kconfig](https://github.com/Xinyuan-LilyGO/lilygo_device_driver/blob/be01e7d1c3f8b2669f4be88c806f08044cd3af76/Kconfig)), so it is not a library this Arduino guide can route you to. Its `screen_lvgl` example is still worth reading for its order of operations ([main.cpp](https://github.com/Xinyuan-LilyGO/lilygo_device_driver_example/blob/58e8af7e28f64e1009749a5a0f8277a9d28ceae8/main/examples/screen_lvgl/main.cpp), read 2026-11-03): where the panel controller has a built-in self test, it runs the controller's own red, green, blue, white, blank and colour-bar patterns and reads each one back before any frame is sent; then it draws software colour bars through LVGL; then, holding BOOT, it steps through mirror, pixel-shift, inversion, display-off and sleep settings one at a time with a printed result for each; only then does the demo UI start. Each rung isolates one layer: panel and power, bus and framebuffer path, orientation and controller settings, your UI. On an S3 board with TFT_eSPI or Arduino_GFX the same ladder is `fillScreen` in four colours, a full-frame bitmap push, a rotation and inversion check with a known asymmetric image, then your sprite. Keep it as a console command or a boot-time option, not a one-off sketch, so it is there when the display fails in a year.
+
+**How.**
+- **Where the vendor example lives, by manufacturer (d, read 2026-11-03; details and commit pins in [manufacturer_repos.md](../research_notes/ESP32%20GUI%20best%20practices/manufacturer_repos.md)).** Flash the first column before your own code; the second is the library the maker's current examples use.
+
+| Boards | Run first | Maker's library (licence, framework) | Notes |
+|---|---|---|---|
+| LilyGO T-Display-S3, AMOLED series | The repo's examples, then `firmware/` factory image | Per-board Arduino repos (MIT); [LilyGo-Display-IDF](https://github.com/Xinyuan-LilyGO/LilyGo-Display-IDF/tree/b1a1cc54994bf1b417e3bb30c437bbe1036bff7f) for ESP-IDF | FAQs above; TFT_eSPI needs the board's `User_Setup_Select.h` entry |
+| LilyGO T-Deck, T-Watch, T-LoRa-Pager, T-Vibe | LilyGoLib examples | [LilyGoLib](https://github.com/Xinyuan-LilyGO/LilyGoLib/tree/f691eae96763c041270cca92ac8b16494d3852da) (MIT, Arduino; CI builds base, LVGL and radio examples) | One library for display, touch, power chip and radios |
+| LilyGO P4 and C5 boards | `lilygo_device_driver_example` `screen_lvgl` | `lilygo_device_driver` (GPL-3.0, ESP-IDF 5.5, C++) | No Arduino path; the bring-up ladder above |
+| M5Stack Core/Core2/CoreS3, StickC, AtomS3, Dial, Cardputer, Tab5 | M5Unified `Basic/Displays` example | [M5Unified](https://github.com/m5stack/M5Unified/tree/44952cb8e4ac88bf04ad23b9dfd6f4b05c788348) + [M5GFX](https://github.com/m5stack/M5GFX/tree/7cb26b44ab31bb41a0a597196dd2c6d868869a21) (MIT, LovyanGFX inside; Arduino and ESP-IDF) | The older `M5Stack`/`M5Core2`/`M5Atom` libraries are marked deprecated in favour of these; on ESP-IDF, esp-bsp also has Core, Core2, CoreS3, Dial, AtomS3 and Tab5 |
+| Waveshare ESP32-S3/C6 Touch LCD and AMOLED boards | The board repo's `*-combined.zip` ready-to-flash package, then its `FactoryOnly` image | One repo per board ([example](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.06/tree/30f3b23b3d4bb38d32f7d0cddffb66759668a855), Apache-2.0): ESP-IDF examples on the board's managed component with LVGL 9, Arduino examples pinned to a core version (3.3.11 there) | [ESP32-display-support](https://github.com/waveshareteam/ESP32-display-support/tree/c784f6cc45b7fa446cef759ff862586e5665d786) indexes the boards; product wikis hold the configuration |
+| Waveshare ESP32-P4 boards | `ESP32-P4-Platform` examples (ESP-IDF and Arduino, both in CI) | esp_lcd + LVGL; Arduino core 3.3.11 pinned | `ChipVariant` must match the silicon: `postv3` for v3.00+, `prev3` for v1.3-era boards; the two cannot be mixed ([Arduino guide](https://github.com/waveshareteam/ESP32-P4-Platform/blob/6f78fa810ec505048c1941e3d09cefc9f29129bd/examples/arduino/README.md)) |
+| Espressif dev kits, ESP-BOX, and M5Stack boards on ESP-IDF | esp-bsp `examples/display` (`idf.py -D SDKCONFIG_DEFAULTS=sdkconfig.bsp.<board>`), or ESP Launchpad in a browser | [esp-bsp](https://github.com/espressif/esp-bsp/tree/67f41a169401d1f23e827188dd08fb351cb0febe) (Apache-2.0, ESP-IDF 5.2 to 6.1) with `esp_lvgl_port` | 30 BSPs with `BSP_CAPS_*` and `BSP_LCD_*` macros; a Generic BSP configures st7789/ili9341/gc9a01 and five touch controllers from `menuconfig` for custom hardware |
+| Adafruit Feather TFT and Reverse TFT, QT Py, Metro, Qualia RGB-666 | The learn.adafruit.com guide's sketch for the board | [Adafruit_GFX](https://github.com/adafruit/Adafruit-GFX-Library/tree/95e0b5c16ee47153a08b93727fc4d7d83b91bd77) (BSD) + the controller's Adafruit driver (ST7789, ILI9341), or Arduino_GFX | Board definitions are in arduino-esp32 itself; GitHub holds the PCB files |
+| Seeed XIAO + Round Display | `Seeed_Arduino_RoundDisplay` `HardTest` | [Seeed_Arduino_RoundDisplay](https://github.com/Seeed-Studio/Seeed_Arduino_RoundDisplay/tree/e811877f5b150981a481c39abd9c7ee0a029cd1c) (MIT): LVGL on TFT_eSPI or Arduino_GFX | Switch `User_Setup_Select.h` to `Setup66_Seeed_XIAO_RoundDisplay.h`; copy `lv_conf.h` into the libraries folder |
+| DFRobot FireBeetle 2 + DFRobot display modules | `DFRobot_GDL` examples | [DFRobot_GDL](https://github.com/DFRobot/DFRobot_GDL/tree/bf7d0c40d630abf93bb9b8d21d49f4eda557072d) (MIT): Adafruit-GFX-style API, BMP/JPEG, touch, widgets | Covers DFRobot's own LCD, e-ink and mono modules |
+| SparkFun Thing Plus | n/a | No display products; Qwiic sensor libraries only | Board repos are hardware files (CC BY-SA 4.0) with MIT examples; the S3 repo last pushed 2024-11 |
+| Cheap Yellow Display (Sunton ESP32-2432S028R) and the wider Sunton family | A known-working project from the community hub's project list, then its `Examples/Basics` 1 to 8 (hello world, touch, SD, backlight, LDR, LED, radio, buttons) | [ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/tree/0564a140c76de76ef34a8b7115044e7c6c852695) (MIT community hub; TFT_eSPI with the repo's `User_Setup.h`); [esp32-smartdisplay](https://github.com/rzeldent/esp32-smartdisplay/tree/38e9ebabe3e4044159c4e95192d432607ed70588) (GPL-3.0; PlatformIO, LVGL 9 on `esp_lcd` with touch and rotation for 11 Sunton boards, board definitions as a git submodule) | Three boards share the `ESP32-2432S028` marking: the micro-USB original, a two-port board with inverted colours and a gamma fix, and a USB-C clone with an ST7789 instead of the ILI9341. Display, touch and SD each want a bus and the chip has two hardware SPI buses, so one runs in software. IO21 is the backlight and is broken out on P3. Auto-reset fails ("wrong boot mode 0x13") until the EN capacitor is raised from 0.1 µF to 1–10 µF. The USB-C port lacks CC resistors, so C-to-C cables do not power it |
+
+- **Start the pin map from the core, not a forum post (s).** arduino-esp32 3.3.12 ships 118 vendor variants: Adafruit 25, DFRobot 10, LilyGO 11, M5Stack 26, Seeed XIAO 5, SparkFun 7, Waveshare 33 ([`variants/`](https://github.com/espressif/arduino-esp32/tree/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/variants)). Each has a `pins_arduino.h` the maker contributed.
+- **PlatformIO (d).** The official `platform-espressif32` v8.0.0 ([release](https://github.com/platformio/platform-espressif32/releases/tag/v8.0.0), 2026-10-19) supports Arduino core 3.3.12 on ESP-IDF 5.5.5. UI-mon and this guide's measurements were built with the pioarduino fork (55.03.312-1) because the official platform was behind at the time; it no longer is. The `memory_type = qio_opi` gotcha is about board definitions and still applies on both.
+- Record the example's commit, core version and IDE settings table next to your project the day it first works; the README settings (OPI PSRAM, `UART0/Hardware CDC` upload mode, `CDC and JTAG` USB mode, 921600) are what the maker tested with.
+- Put the bring-up ladder behind a console command or a held button, and make it print one line per rung with pass or fail.
+
 ## Reference implementation (UI-mon skeleton, trimmed)
 
 A minimal, compilable-in-spirit outline of the pieces above, for an ESP32-S3 N16R8 + AXS15231B board under PlatformIO. The full project is UI-mon, a private field project; this skeleton keeps its structure.
@@ -733,6 +773,17 @@ void render(const View &v, uint32_t now) {
 | `spr.pushSprite()` when TFT_eSPI owns no panel | Drives an uninitialised bus | Push `getPointer()` through the panel driver |
 | AXS15231B touch report | Bytes 2–5 hold x and y in **panel** (portrait) coordinates | Map with the same rotation as the frame push; verify axes per board (Practice 9) |
 | PlatformIO's TFT_eSPI 2.5.43 ≠ git tag V2.5.43 | Line numbers differ by 2 after L3155 | Cite the tag; pin the version in `lib_deps` |
+| T-Display-S3 GPIO15 left low (d) | LCD and peripherals unpowered on battery or 5 V header | `pinMode(15, OUTPUT); digitalWrite(15, HIGH);` first thing in `setup()` |
+| TFT_eSPI library update (d) | `User_Setup_Select.h` reverts to the default setup; panel goes dark | Re-select the board's setup file, or keep the setup in `platformio.ini` build flags |
+| `ARDUINO_USB_CDC_ON_BOOT` on a board with no USB host (d, unverified here) | Maker says start-up waits for USB access | Build deployed boards with `-UARDUINO_USB_CDC_ON_BOOT`; `Serial` moves to GPIO43/44 |
+| Seeed Round Display with TFT_eSPI (d) | Blank panel | Switch `User_Setup_Select.h` to `Setup66_Seeed_XIAO_RoundDisplay.h`; copy `lv_conf.h` into the libraries folder |
+| Waveshare ESP32-P4 `ChipVariant` (d) | Pre-v3 silicon (360 MHz) built as v3.00+ (400 MHz), or the reverse | Build `prev3` for v1.3-era boards, `postv3` for v3.00+; keep the outputs apart |
+| Hand-written pin map for a vendor board (s) | One wrong pin looks like a dead panel | Start from the board's `pins_arduino.h` in arduino-esp32 `variants/` (118 vendor variants at 3.3.12) |
+| Old M5Stack per-device libraries (d) | Examples that no longer match the maker's API | Use M5Unified + M5GFX; the `M5Stack` README says so |
+| CYD with two USB ports (d) | Colours inverted, washed-out gamma | Use the repo's `CYD2USB/User_Setup.h` or `tft.invertDisplay(1)`, plus its two-step `GAMMASET` sequence |
+| CYD clone marked 7789 (d) | ILI9341 init on an ST7789 panel | Build for the `2432S028Rv3` definition (esp32-smartdisplay) or an ST7789 TFT_eSPI setup |
+| CYD display + touch + SD together (d) | Two hardware SPI buses for three devices | Put one on software SPI; the hub's troubleshooting page covers it |
+| CYD auto-reset (d) | esptool "Wrong boot mode detected (0x13)" | Replace the EN-to-GND capacitor (0.1 µF) with 1–10 µF, or hold BOOT |
 
 ### Volos accent palettes (v)
 
@@ -759,6 +810,8 @@ void render(const View &v, uint32_t now) {
 
 ## Choosing patterns by display type
 
+Before the table: run the [board inventory](../../board/reports/ESP32%20board%20inventory.md) once. The chip report, the PSRAM allocation test, the I2C scan and the after-setup GPIO table answer most of the questions the rows below ask, and its sheet is where the vendor-example commit and the board's revision mark get written down.
+
 | Display / board | Who drives the panel | Push | Notes |
 |---|---|---|---|
 | Small LCD (T-Display-S3 320x170 on an 8-bit parallel bus, Core2 320x240 on SPI) | TFT_eSPI itself | `spr.pushSprite(0,0)` | A full-screen sprite (109–154 KB) can fit in internal RAM if the largest free internal block allows it with WiFi/TLS headroom; `setRotation(1)` on the `tft` for landscape (v) |
@@ -766,9 +819,21 @@ void render(const View &v, uint32_t now) {
 | QSPI AXS15231B (JC3248W535) | Arduino_GFX | `draw16bitBeRGBBitmapR1` for landscape | Full frames only; ~44 ms per push; redraw on change matters most here (s + m) |
 | Round 240x240 (M5Dial, GC9A01) | TFT_eSPI or M5GFX | `pushSprite` / `pushImage(getPointer())` | Trig tables for ticks; pre-rendered faces are an option (BoatGauges, 115 KB each) (v) |
 | Widget-heavy UI, lists, keyboards | LVGL | Partial double buffers in DMA RAM | Lock around every `lv_*` call made outside the LVGL task; signal flush-ready from the transfer-done callback (v) |
+| Any LilyGO board, first day | The maker's example or factory firmware, then the library above that fits the panel | As the example does it | Run the vendor example before your code and keep it for later triage; copy its pin map, power-enable pin and IDE settings (Practice 15) (d) |
+| LilyGO T-Deck, T-Watch, T-LoRa-Pager, T-Vibe | LilyGoLib (Arduino, MIT) | LVGL through the library's port | One library for the board's display, touch, power chip and radios; its examples build in CI (d) |
+| LilyGO ESP32-P4 and C5 boards (MIPI-DSI panels) | `lilygo_device_driver` + `esp_lcd` + LVGL 9 | ESP-IDF 5.5 only, C++, GPL-3.0 | No Arduino path from the maker; outside this guide's scope, but its `screen_lvgl` bring-up ladder is worth copying (Practice 15) (d) |
+| M5Stack Core/Core2/CoreS3, StickC, AtomS3, Dial, Cardputer, Tab5 | M5Unified + M5GFX (MIT, LovyanGFX inside; Arduino and ESP-IDF) | M5GFX sprite push | One include for display, touch, buttons, power, IMU and RTC across the range; the per-device libraries are deprecated; esp-bsp covers six of them on ESP-IDF (Practice 15) (d) |
+| Waveshare ESP32-S3/C6 Touch LCD and AMOLED boards | The board repo's examples: esp_lcd + LVGL 9 on ESP-IDF, Arduino_GFX or LVGL on a pinned Arduino core | As the example does it | One repo per board with ready-to-flash packages, factory firmware source, schematic and a managed component; Waveshare has 33 variants in arduino-esp32 3.3.12 (Practice 15) (d) |
+| Espressif dev kits, ESP-BOX, M5Stack boards, or your own st7789/ili9341/gc9a01 panel, on ESP-IDF | esp-bsp with `esp_lvgl_port` (Apache-2.0, ESP-IDF 5.2 to 6.1) | LVGL through the port | One API across 30 BSPs; the Generic BSP sets panel and touch controller from `menuconfig`; the display example builds for 21 boards (Practice 15) (d) |
+| Adafruit Feather TFT, QT Py, Metro, Qualia RGB-666 | Adafruit_GFX + the controller's Adafruit driver (BSD/MIT), or Arduino_GFX | `drawRGBBitmap` of a 16-bit buffer | Board definitions in arduino-esp32; the learn guide is the vendor example; Qualia drives parallel RGB panels, not SPI (Practice 15) (d) |
+| Seeed XIAO + Round Display | Seeed_Arduino_RoundDisplay: LVGL on TFT_eSPI or Arduino_GFX (MIT) | LVGL flush | Run `HardTest` first; needs the TFT_eSPI `Setup66` entry and an `lv_conf.h` copy (Practice 15) (d) |
+| DFRobot FireBeetle 2 + DFRobot display modules | DFRobot_GDL (MIT) | GDL's Adafruit-GFX-style API | DFRobot's own LCD, e-ink and mono modules; FireBeetle 2 S3/C6/C5/P4 variants are in arduino-esp32 (Practice 15) (d) |
+| Cheap Yellow Display (ESP32-2432S028R: ILI9341 240x320 SPI, XPT2046 resistive touch, classic ESP32, no PSRAM) | TFT_eSPI with the community `User_Setup.h`, or esp32-smartdisplay for LVGL 9 under PlatformIO | `pushSprite` of part-screen sprites; a full 240x320 frame (150 KB) does not fit beside WiFi in 320 KB of internal RAM | Identify which of the three `2432S028` boards you have first; touch and SD compete with the panel for the two hardware SPI buses (Practice 15) (d) |
+| Other Sunton boards (1.9" S3, 2.4", 3.2", 3.5", 4.3" to 7" RGB, round C3) | esp32-smartdisplay + platformio-espressif32-sunton board definitions | LVGL flush through `esp_lcd` | One library and one `platformio.ini` per board; the 4.3" to 7" boards are parallel RGB on an S3 with PSRAM, a different class from the SPI ones (Practice 15) (d) |
 
 ## Pre-flight checklist
 
+- [ ] **(d) Vendor example ran first on this exact board** (panel, touch, backlight), its commit and IDE settings recorded, and the bring-up ladder kept behind a console command (Practice 15).
 - [ ] **(s) PSRAM really works:** `memory_type = qio_opi` (or whatever your module needs); `ESP.getPsramSize()` > 0 logged at boot; the sprite pointer checked with `esp_ptr_external_ram()`.
 - [ ] **(s) `createSprite` return value checked**, with a clear failure message instead of a null-pointer crash loop.
 - [ ] **(s) The right push call for the buffer's byte order:** `draw16bitBeRGBBitmap`/`…R1` for a TFT_eSprite buffer; `pushSprite` only when TFT_eSPI owns the panel.
@@ -882,6 +947,26 @@ What remains open:
 - ESPHome `components/lvgl` at commit `4ea26ed65fefaf6ec9d1347285253801db096ee5` (the `release` branch on 2026-10-27): https://github.com/esphome/esphome/tree/4ea26ed65fefaf6ec9d1347285253801db096ee5/esphome/components/lvgl
 - Espressif esp-iot-solution `esp_lcd_axs15231b` at commit `35b831cfa84d132d66cb88f7b6f131632ed4f726` (touch report layout): https://github.com/espressif/esp-iot-solution/tree/35b831cfa84d132d66cb88f7b6f131632ed4f726/components/display/lcd/esp_lcd_axs15231b
 
+**Vendor repositories (pinned commits, read 2026-11-03; verification table in `research_notes/ESP32 GUI best practices/manufacturer_repos.md`)**
+- T-Display-S3 (`1cc41eb`, MIT): https://github.com/Xinyuan-LilyGO/T-Display-S3/blob/1cc41eb1c76b2f3215130a3dd64e7138ce00b482/README.md
+- LilyGo-AMOLED-Series (`e17360c`, MIT): https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/blob/e17360cecd7ed9085463b981581172e53dfa1740/README.MD
+- LilyGoLib (`f691eae`, MIT): https://github.com/Xinyuan-LilyGO/LilyGoLib/tree/f691eae96763c041270cca92ac8b16494d3852da
+- LilyGo-Display-IDF (`b1a1cc5`, MIT): https://github.com/Xinyuan-LilyGO/LilyGo-Display-IDF/tree/b1a1cc54994bf1b417e3bb30c437bbe1036bff7f
+- lilygo_device_driver (`be01e7d`, GPL-3.0): https://github.com/Xinyuan-LilyGO/lilygo_device_driver/blob/be01e7d1c3f8b2669f4be88c806f08044cd3af76/Kconfig
+- lilygo_device_driver_example (`58e8af7`, GPL-3.0): https://github.com/Xinyuan-LilyGO/lilygo_device_driver_example/blob/58e8af7e28f64e1009749a5a0f8277a9d28ceae8/main/examples/screen_lvgl/main.cpp
+- LILYGO-Spark (`c606de1`): https://github.com/Xinyuan-LilyGO/LILYGO-Spark/tree/c606de141cfcb523cece884c5f12ece297541c78
+- TFT_eSPI issue 3329 (S3 parallel driver on cores above 2.0.14; open): https://github.com/Bodmer/TFT_eSPI/issues/3329
+- M5Unified (`44952cb`, MIT): https://github.com/m5stack/M5Unified/tree/44952cb8e4ac88bf04ad23b9dfd6f4b05c788348; M5GFX (`7cb26b4`, MIT): https://github.com/m5stack/M5GFX/tree/7cb26b44ab31bb41a0a597196dd2c6d868869a21
+- espressif/esp-bsp (`67f41a1`, Apache-2.0): https://github.com/espressif/esp-bsp/tree/67f41a169401d1f23e827188dd08fb351cb0febe
+- Waveshare ESP32-S3-Touch-AMOLED-2.06 (`30f3b23`, Apache-2.0): https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.06/tree/30f3b23b3d4bb38d32f7d0cddffb66759668a855; ESP32-P4-Platform Arduino guide (`6f78fa8`): https://github.com/waveshareteam/ESP32-P4-Platform/blob/6f78fa810ec505048c1941e3d09cefc9f29129bd/examples/arduino/README.md; ESP32-display-support (`c784f6c`): https://github.com/waveshareteam/ESP32-display-support/tree/c784f6cc45b7fa446cef759ff862586e5665d786
+- Adafruit-GFX-Library (`95e0b5c`, BSD): https://github.com/adafruit/Adafruit-GFX-Library/tree/95e0b5c16ee47153a08b93727fc4d7d83b91bd77
+- Seeed_Arduino_RoundDisplay (`e811877`, MIT): https://github.com/Seeed-Studio/Seeed_Arduino_RoundDisplay/tree/e811877f5b150981a481c39abd9c7ee0a029cd1c
+- DFRobot_GDL (`bf7d0c4`, MIT): https://github.com/DFRobot/DFRobot_GDL/tree/bf7d0c40d630abf93bb9b8d21d49f4eda557072d
+- arduino-esp32 3.3.12 `variants/` (`94afccf`): https://github.com/espressif/arduino-esp32/tree/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/variants
+- platformio/platform-espressif32 v8.0.0 (2026-10-19): https://github.com/platformio/platform-espressif32/releases/tag/v8.0.0
+- witnessmenow/ESP32-Cheap-Yellow-Display (`0564a14`, MIT): https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/tree/0564a140c76de76ef34a8b7115044e7c6c852695 (`cyd.md`, `TROUBLESHOOTING.md`, `PINS.md`, `SETUP.md`, `Examples/Basics`)
+- rzeldent/esp32-smartdisplay (`38e9eba`, GPL-3.0): https://github.com/rzeldent/esp32-smartdisplay/tree/38e9ebabe3e4044159c4e95192d432607ed70588; platformio-espressif32-sunton (`e49cbfe`, GPL-3.0): https://github.com/rzeldent/platformio-espressif32-sunton/blob/e49cbfed45800d22e3d38c3dfd7b4a1e5a3b3e47/README.md
+
 **Field project**
 - UI-mon (Guition JC3248W535, 2026-10-14/15, graph, touch and confirm work 2026-10-26/27): a private field project. Measurements and code references are in `research_notes/ESP32 GUI best practices/uimon_field_notes.md`.
 
@@ -889,3 +974,4 @@ What remains open:
 - `research_notes/ESP32 GUI best practices/volos_repos.md`: the 15-repo survey, with 289 permalinks.
 - `research_notes/ESP32 GUI best practices/library_source_reference.md`: the TFT_eSPI / Arduino_GFX / core verification, 11 items.
 - `research_notes/ESP32 GUI best practices/uimon_field_notes.md`: UI-mon architecture, measured costs, and the bugs found.
+- `research_notes/ESP32 GUI best practices/manufacturer_repos.md`: verification of a third-party manufacturer directory (34 repositories), the bring-up repositories for the Cheap Yellow Display family, and what each maker's repositories say about display bring-up.
