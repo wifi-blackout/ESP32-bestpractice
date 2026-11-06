@@ -78,6 +78,10 @@ Short excerpts, API signatures and line-referenced links come from the following
 | [DFRobot/DFRobot_GDL](https://github.com/DFRobot/DFRobot_GDL) | MIT; described and linked |
 | [sparkfun/SparkFun_Thing_Plus_ESP32-S3](https://github.com/sparkfun/SparkFun_Thing_Plus_ESP32-S3) | CC BY-SA 4.0 hardware, MIT code; described and linked |
 | [witnessmenow/ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display) | MIT; described and linked, no `User_Setup.h` or example code reproduced |
+| [s60sc/ESP32-CAM_MJPEG2SD](https://github.com/s60sc/ESP32-CAM_MJPEG2SD) | AGPL-3.0; described and linked, pin values quoted as facts, no code reproduced |
+| [rzeldent/esp32cam-rtsp](https://github.com/rzeldent/esp32cam-rtsp), [luc-github/ESP3D](https://github.com/luc-github/ESP3D) | GPL-3.0; described and linked, no code reproduced |
+| [rjsachse/ESP32-RTSPServer](https://github.com/rjsachse/ESP32-RTSPServer), [nopnop2002/esp-idf-*-camera](https://github.com/nopnop2002), [cnadler86/micropython-camera-API](https://github.com/cnadler86/micropython-camera-API) | MIT (esp-idf-mqtt-camera has no licence file); described and linked |
+| [espressif/esp32-camera](https://github.com/espressif/esp32-camera) | Apache-2.0; README guidance quoted in short phrases |
 | [rzeldent/esp32-smartdisplay](https://github.com/rzeldent/esp32-smartdisplay), [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton), [esp32-smartdisplay-demo](https://github.com/rzeldent/esp32-smartdisplay-demo) | GPL-3.0; described and linked, no code reproduced |
 | [espressif/esptool](https://github.com/espressif/esptool) | GPL-2.0 (host tool, invoked, not reproduced) |
 

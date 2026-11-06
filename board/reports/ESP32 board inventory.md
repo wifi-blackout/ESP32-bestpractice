@@ -1,6 +1,6 @@
 # Inventory the board before you choose a pattern
 
-Every guide in this repository routes by what the board has: which chip, how much internal RAM and PSRAM, which radios, which panel and touch controller, what sits on the I2C bus, which pins are already spoken for. This note is the step before those routers: a starting report for an unfamiliar board, built from what the chip and the core can tell you at boot, plus a few runtime probes for what they cannot. It is written for arduino-esp32 3.3.12 (ESP-IDF 5.5), the pin the other guides use, and it reproduces no vendor code.
+Every guide in this repository routes by what the board has: which chip, how much internal RAM and PSRAM, which radios, which panel and touch controller, what sits on the I2C bus, which pins are already spoken for. This note is the step before those routers: a starting report for an unfamiliar board, built from what the chip and the core can tell you at boot, plus a few runtime probes for what they cannot. It is written for arduino-esp32 3.3.12 (ESP-IDF 5.5), the pin most guides use (the debugging and power guides are on arduino-esp32 2.0.14, ESP-IDF 4.4.6, and say so), and it reproduces no vendor code.
 
 ## How to read this note
 
@@ -30,9 +30,9 @@ ENABLE_CHIP_DEBUG_REPORT   // expands to: bool shouldPrintChipDebugReport(void) 
 - **Board:** `ARDUINO_BOARD`, `ARDUINO_VARIANT`, the FQBN or, failing that, the core debug level, which core Arduino and its events run on, `ARDUINO_USB_MODE` and `ARDUINO_USB_CDC_ON_BOOT`.
 - **After setup:** the memory figures again, so you can see what `setup()` cost, and a **GPIO table** from the peripheral manager listing every pin that a driver has claimed, with its bus type, unit and channel.
 
-That last table is the fastest honest answer to "which pins does this firmware already use". Two caveats: with `ARDUINO_USB_CDC_ON_BOOT` the report waits up to two seconds for a serial monitor before printing (s), and on the prebuilt S3 libraries `psramFound()` is not a hardware check, so read the SPIRAM total rather than trusting the section's presence (see the GUI guide's PSRAM gotcha).
+That last table is the fastest honest answer to "which pins does this firmware already use"; it lists pins claimed by drivers the running sketch initialised, so run it inside the vendor example or the application, not a blank sketch. Two caveats: with `ARDUINO_USB_CDC_ON_BOOT` the report waits up to two seconds for a serial monitor before printing (s), and on the prebuilt S3 libraries `psramFound()` is not a hardware check: with `CONFIG_SPIRAM_BOOT_INIT` the detection block is compiled out and it returns true whether or not the boot-time init succeeded (s), so read the SPIRAM total rather than trusting the section's presence. A wrong bus mode shows as a PSRAM error line early in the boot log, after which the sketch runs with no PSRAM (see the GUI guide's PSRAM gotcha).
 
-**How.** Build once with `-DCORE_DEBUG_LEVEL=4` or the macro, open the monitor, and paste the two blocks into the project's notes as the first entry of the inventory. Then turn it off for production builds; it costs boot time and prints the partition map to anyone on the port.
+**How.** Build once with `-DCORE_DEBUG_LEVEL=4` or the macro, open the monitor, and paste the two blocks into the project's notes as the first entry of the inventory. The report carries the eFuse MAC and the partition map; redact the MAC before the notes go anywhere public (i). Then turn it off for production builds; it costs boot time and prints the partition map to anyone on the port.
 
 ## Practice 2: add the probes the report leaves out
 
@@ -43,20 +43,22 @@ That last table is the fastest honest answer to "which pins does this firmware a
 - **Why the chip last reset.** `esp_reset_reason()` separates power-on from brownout, watchdogs, panic and software restart. The debugging guide's Practice 1 turns this into a ring with a snapshot; the inventory needs only the current value.
 - **What the chip can do at all.** The `SOC_*_SUPPORTED` macros in ESP-IDF's `soc_caps.h` are compile-time truth per target. The ones that change routing decisions, from the v5.5.1 headers:
 
-  | Target | WiFi | BLE | BT Classic | 802.15.4 | USB OTG | USB Serial/JTAG | SDMMC host | LCD I80 | LCD RGB | MIPI-DSI | Camera (LCDCAM) | TWAI | Touch pads | DAC | Ethernet MAC | Temp sensor |
+  | Target | WiFi | BLE | BT Classic | 802.15.4 | USB OTG | USB Serial/JTAG | SDMMC host | LCD I80 | LCD RGB | MIPI-DSI | Camera (DVP) | TWAI | Touch pads | DAC | Ethernet MAC | Temp sensor |
   |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-  | ESP32 | yes | yes | yes | | | | yes | yes | | | | yes | yes | yes | yes | |
-  | ESP32-S2 | yes | | | | yes | | | yes | | | | yes | yes | yes | | yes |
-  | ESP32-S3 | yes | yes | yes* | | yes | yes | yes | yes | yes | | yes | yes | yes | | | yes |
-  | ESP32-C3 | yes | yes | yes* | | | yes | | | | | | yes | | | | yes |
-  | ESP32-C6 | yes | yes | yes* | yes | | yes | | | | | | yes | | | | yes |
-  | ESP32-C5 | yes | yes | yes* | yes | | yes | | | | | | yes | | | | yes |
-  | ESP32-P4 | | | | | yes | yes | yes | yes | yes | yes | yes | yes | yes | | yes | yes |
+  | ESP32 | yes | yes | yes | | | | yes | yes | | | yes (I2S0) | yes | yes | yes | yes | |
+  | ESP32-S2 | yes | | | | yes | | | yes | | | yes (I2S0) | yes | yes | yes | | yes |
+  | ESP32-S3 | yes | yes | * | | yes | yes | yes | yes | yes | | yes | yes | yes | | | yes |
+  | ESP32-C3 | yes | yes | * | | | yes | | | | | | yes | | | | yes |
+  | ESP32-C6 | yes | yes | * | yes | | yes | | | | | | yes | | | | yes |
+  | ESP32-C5 | yes | yes | * | yes | | yes | | | | | | yes | | | | yes |
+  | ESP32-P4 | | | | | yes | yes | yes | yes | yes | yes | yes (+MIPI-CSI) | yes | yes | | yes | yes |
 
-  \* `SOC_BT_SUPPORTED` is set on the S3, C3, C6 and C5 headers, but it means the Bluetooth controller exists; those chips have no Classic BT radio, and `esp_chip_info()`'s `CHIP_FEATURE_BT` bit is the runtime check for Classic. The Bluetooth guide's Practice 1 has the per-chip radio matrix. Print the macros you care about with `#ifdef` lines once; they do not change at runtime.
-- **Whether flash encryption and secure boot are on.** `esp_flash_encryption_enabled()` and `esp_secure_boot_enabled()` (ESP-IDF `esp_flash_encrypt.h`, `esp_secure_boot.h`) tell you whether the board you were handed is already locked, which changes what `esptool` can read back and whether a plain OTA image will boot. Print both before any flash read for the debugging guide's Practice 6.
-- **Identity and temperature.** `ESP.getEfuseMac()` for a stable device ID; `temperatureRead()` (°C, the on-die sensor on S2/S3/C-series/P4) as a sanity check that the chip is not already hot in its case.
-- **What is on the I2C bus.** `Wire.begin(sda, scl)` on the board's I2C pins, then `Wire.beginTransmission(a); Wire.endTransmission() == 0` for `a` in 0x08 to 0x77. Pull the pins from the vendor variant's `pins_arduino.h` or the vendor README (GUI guide, Practice 15). An address is a hint, not an identification; the table below is the usual suspects on display and sensor boards (h), and 0x34 alone cannot tell an AXP2101 power chip from a TCA8418 keypad controller.
+  \* `SOC_BT_SUPPORTED` is set on the S3, C3, C6 and C5 headers, but it only means a Bluetooth controller exists; the Classic macro is `SOC_BT_CLASSIC_SUPPORTED`, which only the ESP32 header defines, and `esp_chip_info()`'s `CHIP_FEATURE_BT` bit is the runtime check (s). The camera column is `SOC_LCDCAM_CAM_SUPPORTED` on the S3 and P4 and `SOC_I2S_SUPPORTS_LCD_CAMERA` on the ESP32 and S2, which is how the esp32-camera driver covers all three older chips; the P4 adds MIPI-CSI (s). The Bluetooth guide's Practice 1 has the per-chip radio matrix. Print the macros you care about with `#ifdef` lines once; they do not change at runtime.
+- **Whether flash encryption and secure boot are on.** `esp_flash_encryption_enabled()` and `esp_secure_boot_enabled()` (ESP-IDF `esp_flash_encrypt.h`, `esp_secure_boot.h`) tell you what the board you were handed already enforces: with flash encryption `esptool` reads back ciphertext (and in release mode cannot read at all) while a plain OTA image still boots, because the OTA writer encrypts as it goes; with secure boot an unsigned image will not boot (e). Neither says anything about anti-rollback or download-mode restrictions, which are separate eFuses. Print both before any flash read for the debugging guide's Practice 6. Every one of these states is an eFuse, and eFuses are one-time: a wrong key or a wrong flag burned in development mode cannot be undone, so practise the whole provisioning sequence on boards you can afford to lose before it runs on one you cannot (e).
+- **Identity and temperature.** `esp_efuse_mac_get_default()` into six bytes for a stable device ID (`ESP.getEfuseMac()` packs the same bytes little-endian into a `uint64_t`, so printing it with `%012llx` reverses them (s)); `temperatureRead()` (°C, the on-die sensor on S2/S3/C-series/P4; the classic ESP32 path is the old uncalibrated reading) as a sanity check that the chip is not already hot in its case. `esp_chip_info_t::revision` is `major * 100 + minor` on IDF 5 (s).
+- **Which peripheral `Serial` is.** The boot report's `Arduino USB Mode` and `CDC On Boot` lines decide it (s, `HardwareSerial.h`): CDC on boot 1 with USB mode 1 makes `Serial` the `HWCDCSerial` on the USB Serial/JTAG controller; CDC on boot 1 with USB mode 0 makes it `USBSerial`, TinyUSB on the OTG peripheral; CDC on boot 0 makes it `Serial0`, UART0 on the module's TXD0 and RXD0. On the S3 both USB paths use GPIO19 (D-) and GPIO20 (D+) (h); the after-setup GPIO table shows them as `USB_DM` and `USB_DP` once `Serial` has begun, since `HWCDC` registers them with the peripheral manager (s). Reconfiguring them removes the device from the host (e), and a sketch that does so is recovered by holding GPIO0 low through a reset. Write down which `Serial`, which pins, and where panic output goes (debugging guide, Practice 3).
+- **Which ADC each analog pin is on.** Two converters, and only one of them is yours while Wi-Fi runs. On the classic ESP32, ADC1 is GPIO32 to 39 (34 to 39 are input-only, with no internal pull resistors (h)) and ADC2 is GPIO0, 2, 4, 12 to 15 and 25 to 27 (e). On the S3, ADC1 is GPIO1 to 10 and ADC2 is GPIO11 to 20 (e), so the USB pins are ADC2 channels too. ADC2 is shared with the Wi-Fi driver: on the classic ESP32 under IDF 4.4 a read "will always fail with `ESP_ERR_TIMEOUT`" once `esp_wifi_start()` has run, on the S3 it "may fail" between start and stop, and IDF 5 arbitrates between the two but still returns `ESP_ERR_TIMEOUT` when it loses (e). What the Arduino core does with that error is the trap: arduino-esp32 2.0.14 logs "ADC2 is in use by Wi-Fi" at error level, while 3.3.12 `analogRead()` discards the return code of `adc_oneshot_read()` and hands back the zero it started with, so a battery monitor on an ADC2 pin reads 0 V from the moment Wi-Fi comes up, with nothing in the log (s). Put every analog input on ADC1. Then read it calibrated: `analogReadMilliVolts()` applies the factory eFuse calibration (curve fitting on the S3, line fitting on the classic ESP32, where the reference "can range from 1000 mV to 1200 mV among different chips" (e)), and a raw `analogRead()` scaled by 3300/4095 does not. Keep the signal inside the attenuation's measurable range: at the default 11 dB (12 dB in IDF 5 naming) that is 150 to 2450 mV on the classic ESP32 and 0 to 3100 mV on the S3 (e); a 1:1 divider from a 4.2 V cell lands at 2.1 V, inside both. The power guide's Practice 2 has the calibration-against-a-meter procedure.
+- **What is on the I2C bus.** First set both pins `INPUT_PULLUP` and read them, a held-low check only (the internal pull-ups make a floating bus read high, so this says nothing about whether the external pull-ups exist or the rise time is adequate): a line held low by a hung slave makes every address time out, 50 ms each by default (s, `Wire.setTimeOut`), so the scan takes about six seconds and reports nothing, which is not the same as an empty bus (i). A low SDA with a free SCL is the stuck-slave case and needs nine clocks on SCL before anything answers (i). Then `Wire.begin(sda, scl)` on the board's I2C pins, then `Wire.beginTransmission(a); Wire.endTransmission() == 0` for `a` in 0x08 to 0x77. Pull the pins from the vendor variant's `pins_arduino.h` or the vendor README (GUI guide, Practice 15). An address is a hint, not an identification; the table below is the usual suspects on display and sensor boards (h), and 0x34 alone cannot tell an AXP2101 power chip from a TCA8418 keypad controller.
 
   | Address | Usually | Address | Usually |
   |---|---|---|---|
@@ -70,9 +72,9 @@ That last table is the fastest honest answer to "which pins does this firmware a
   | 0x76 / 0x77 | BME280 / BMP280 | | |
 
   SPI devices do not answer a scan. Touch controllers such as XPT2046 and the panel itself are found only by the vendor's pin map.
-- **The card slot.** `SD.begin(cs, spi)` then `SD.cardType()` and `SD.cardSize()` on the board's SD pins. On boards where the display, touch and card each want a bus, the vendor's notes say which one loses hardware SPI (the CYD is the known case; GUI guide, Practice 15).
+- **The card slot.** For an SPI slot, `SPI.begin(sck, miso, mosi, cs)` then `SD.begin(cs, SPI)`, `SD.cardType()` and `SD.cardSize()`; `SD.begin(cs)` alone probes the variant's default SPI pins. For an SDMMC slot, which is how camera boards wire theirs (camera guide, Practice 7), `SD_MMC.setPins(clk, cmd, d0)` then `SD_MMC.begin("/sdcard", true)`. A probe on the wrong bus says nothing about the card. On boards where the display, touch and card each want a bus, the vendor's notes say which one loses hardware SPI (the CYD is the known case; GUI guide, Practice 15).
 - **PSRAM for real.** `ESP.getPsramSize()` from the boot report, then one `heap_caps_malloc(…, MALLOC_CAP_SPIRAM)` of a few hundred kilobytes, a write and read-back, and `free()`. A board definition that claims PSRAM it does not have fails here, not three weeks later.
-- **Which image is running.** `esp_ota_get_running_partition()` and `esp_ota_get_state_partition()` say which slot booted and whether it is still pending verification; the appliance case study's rollback discussion depends on knowing this.
+- **Which image is running.** `esp_ota_get_running_partition()` and `esp_ota_get_state_partition()` say which slot booted and whether it is still pending verification; the appliance case study's rollback discussion depends on knowing this. The partition list in the boot report also sets the firmware's size ceiling and says whether OTA is possible at all: arduino-esp32 3.3.12's stock tables give two app slots of 1.25 MB (`default`, 4 MB flash), 1.875 MB (`min_spiffs`), 3.19 MB (`default_8MB`) or 6.25 MB (`default_16MB`), and `huge_app` gives one 3 MB slot and no OTA (s). A build that grows past its slot fails to upload, not to run, so note the slot size next to the current image size.
 
 ## Practice 3: identify the board, not just the chip
 
@@ -84,6 +86,7 @@ That last table is the fastest honest answer to "which pins does this firmware a
 - Photograph the back of the board and write the printed model and any version mark into the inventory.
 - Look for the board under `variants/` in arduino-esp32 (118 vendor variants at 3.3.12: Adafruit, DFRobot, LilyGO, M5Stack, Seeed, SparkFun, Waveshare) and note `ARDUINO_BOARD` from the boot report. If there is no variant, note which generic board you built for and why.
 - Run the vendor's example or factory image before your own code (GUI guide, Practice 15) and write down the commit, core version and IDE settings that worked.
+- Note the module's strapping pins and its flash and PSRAM voltage. On the S3 the strapping pins are GPIO0 and GPIO46 (boot mode), GPIO45 (`VDD_SPI` voltage) and GPIO3 (JTAG source, no internal pull; ignored at reset unless `EFUSE_STRAP_JTAG_SEL` is burned, so on a stock chip it is not a strap in practice) (h, ESP32-S3-WROOM-1 datasheet v1.8). GPIO45 has a weak pull-down and is sampled at reset: low gives the flash and PSRAM rail 3.3 V, high gives 1.8 V, unless `EFUSE_VDD_SPI_FORCE` is burned, when `EFUSE_VDD_SPI_TIEH` decides and the pin is ignored (h). So a peripheral that pulls GPIO45 high at boot on an ordinary module starves the flash, and the other direction is worse: on a 1.8 V design whose eFuse is not burned, GPIO45 low at reset puts 3.3 V on 1.8 V memory. On a V-suffix module (1.8 V PSRAM; `N16R16VA` in the WROOM-1 family) the datasheet states the rail is 1.8 V without saying how it is fixed, so read `espefuse.py summary` for `VDD_SPI_FORCE` and `VDD_SPI_TIEH` before treating GPIO45 as free (i), and never put 3.3 V logic on GPIO47 or GPIO48 there, which sit in the 1.8 V domain (h). Octal PSRAM takes GPIO33 to GPIO37 on the chip; the WROOM-1 brings out only 35 to 37 of those, and marks them as taken on R8 and R16V modules (h). The camera guide's Practice 7 has the same list for a bare-chip board. The other chips' strapping pins, from their datasheets (h): classic ESP32, GPIO0 and GPIO2 (boot mode), GPIO12 (`MTDI`, the `VDD_SDIO` flash voltage, pulled high at reset it selects 1.8 V and a 3.3 V module does not boot until the pin is released), GPIO15 (`MTDO`, ROM log on U0TXD) and GPIO5; ESP32-C3, GPIO2, GPIO8 and GPIO9 (boot mode, GPIO8 also the ROM log), USB on GPIO18 and 19; ESP32-C6, GPIO8, GPIO9 and GPIO15 (boot mode, ROM log, JTAG source) plus GPIO4 and GPIO5 for SDIO timing, USB on GPIO12 and 13. A button or a sensor that holds one of these at reset changes the boot, not the firmware, which is why the symptom is a board that "sometimes" will not start.
 
 ## Practice 4: write the report down, and keep the command
 
@@ -111,6 +114,8 @@ Free pins    : <what is left on the connectors, per vendor pinout>
 #include <Arduino.h>
 #include <Wire.h>
 #include <SD.h>
+#include <SD_MMC.h>          // its contents are guarded by SOC_SDMMC_HOST_SUPPORTED, so the probe below is too
+#include <esp_mac.h>
 #include <esp_chip_info.h>
 #include <esp_flash_encrypt.h>
 #include <esp_secure_boot.h>
@@ -120,13 +125,14 @@ Free pins    : <what is left on the connectors, per vendor pinout>
 
 ENABLE_CHIP_DEBUG_REPORT                    // the core prints chip, memory, flash, partitions, board, GPIO table
 
-static void inventory(int sda, int scl, int sd_cs) {
+static void inventory(int sda, int scl, int sd_sck, int sd_miso, int sd_mosi, int sd_cs, int sd_clk, int sd_cmd, int sd_d0) {
   esp_chip_info_t ci; esp_chip_info(&ci);
-  Serial.printf("chip %s rev %u cores %u feat%s%s%s%s  reset %d  mac %012llx  temp %.1f C\n",
-    ESP.getChipModel(), ci.revision, ci.cores,
+  uint8_t mac[6]; esp_efuse_mac_get_default(mac);                // not ESP.getEfuseMac() with %012llx: that prints the bytes reversed
+  Serial.printf("chip %s rev %u.%02u cores %u feat%s%s%s%s  reset %d  mac %02x:%02x:%02x:%02x:%02x:%02x  temp %.1f C\n",
+    ESP.getChipModel(), ci.revision / 100, ci.revision % 100, ci.cores,
     (ci.features & CHIP_FEATURE_WIFI_BGN) ? " wifi" : "", (ci.features & CHIP_FEATURE_BLE) ? " ble" : "",
     (ci.features & CHIP_FEATURE_BT) ? " bt" : "", (ci.features & CHIP_FEATURE_IEEE802154) ? " 802.15.4" : "",
-    (int)esp_reset_reason(), ESP.getEfuseMac(), temperatureRead());
+    (int)esp_reset_reason(), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], temperatureRead());   // temperatureRead: uncalibrated on the classic ESP32
   Serial.printf("soc caps: usb_otg %d usb_jtag %d sdmmc %d lcd_rgb %d lcd_i80 %d twai %d touch %d\n",
 #ifdef SOC_USB_OTG_SUPPORTED
     1,
@@ -171,21 +177,36 @@ static void inventory(int sda, int scl, int sd_cs) {
   size_t want = 256 * 1024; uint8_t* p = (uint8_t*)heap_caps_malloc(want, MALLOC_CAP_SPIRAM);
   bool ok = p != nullptr; if (ok) { memset(p, 0xA5, want); ok = p[0] == 0xA5 && p[want - 1] == 0xA5; free(p); }
   Serial.printf("psram %u KB, %u KB alloc test %s\n", ESP.getPsramSize() / 1024, want / 1024, ok ? "ok" : "FAILED");
-  // I2C scan
-  if (sda >= 0 && Wire.begin(sda, scl)) {
-    Serial.printf("i2c sda %d scl %d:", sda, scl);
-    for (uint8_t a = 0x08; a <= 0x77; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) Serial.printf(" 0x%02X", a); }
-    Serial.println();
+  // I2C scan: check the lines are free first, a held-low line times out on every address and looks like an empty bus.
+  // Run this before the application's Wire.begin(), or Wire.end() first: on 3.x, pinMode() on a pin the I2C bus owns detaches it.
+  if (sda >= 0) {
+    pinMode(sda, INPUT_PULLUP); pinMode(scl, INPUT_PULLUP);
+    delayMicroseconds(50);                                         // let the weak pull-ups raise a few hundred pF before reading
+    int sdaLevel = digitalRead(sda), sclLevel = digitalRead(scl);
+    if (!sdaLevel || !sclLevel) Serial.printf("i2c sda %d scl %d: line held low (sda %d scl %d), scan skipped\n", sda, scl, sdaLevel, sclLevel);
+    else if (Wire.begin(sda, scl)) {
+      Serial.printf("i2c sda %d scl %d:", sda, scl);
+      for (uint8_t a = 0x08; a <= 0x77; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) Serial.printf(" 0x%02X", a); }
+      Serial.println();
+    }
   }
-  // SD card
+  // SD card on an SPI slot: set the bus pins first, SD.begin(cs) alone probes the variant's default SPI pins
   if (sd_cs >= 0) {
-    if (SD.begin(sd_cs)) Serial.printf("sd type %d size %llu MB\n", (int)SD.cardType(), SD.cardSize() / (1024 * 1024)); else Serial.println("sd none");
+    SPI.begin(sd_sck, sd_miso, sd_mosi, sd_cs);
+    if (SD.begin(sd_cs, SPI)) Serial.printf("sd (spi) type %d size %llu MB\n", (int)SD.cardType(), SD.cardSize() / (1024 * 1024)); else Serial.println("sd (spi) none");
   }
+  // SD card on an SDMMC slot (camera boards: CLK/CMD/D0, 1-bit); on the classic ESP32 setPins only checks the fixed slot-1 pins 14/15/2
+#ifdef SOC_SDMMC_HOST_SUPPORTED
+  if (sd_clk >= 0) {
+    SD_MMC.setPins(sd_clk, sd_cmd, sd_d0);
+    if (SD_MMC.begin("/sdcard", true)) Serial.printf("sd (mmc) type %d size %llu MB\n", (int)SD_MMC.cardType(), SD_MMC.cardSize() / (1024 * 1024)); else Serial.println("sd (mmc) none");
+  }
+#endif
 }
 
 void setup() {
   Serial.begin(115200);
-  inventory(/*sda*/ -1, /*scl*/ -1, /*sd_cs*/ -1);   // fill the pins in from the vendor's pin map
+  inventory(/*sda*/ -1, /*scl*/ -1, /*spi sck,miso,mosi,cs*/ -1, -1, -1, -1, /*sdmmc clk,cmd,d0*/ -1, -1, -1);   // fill the pins in from the vendor's pin map
 }
 void loop() {}
 ```
@@ -198,7 +219,11 @@ The `#ifdef` block is deliberately verbose: `SOC_*_SUPPORTED` macros are defined
 - [ ] Model string from the PCB, vendor variant name, and the vendor example's commit and core version recorded.
 - [ ] Reset reason, flash-encryption and secure-boot state, running partition and OTA state printed.
 - [ ] SOC capability macros that matter to the project printed once and checked against the plan (USB, SDMMC, LCD bus, 802.15.4, Classic BT).
-- [ ] I2C scan on the board's pins with the found addresses mapped to likely parts; SPI-only parts listed from the vendor pin map.
+- [ ] I2C scan on the board's pins, after both lines read high, with the found addresses mapped to likely parts; SPI-only parts listed from the vendor pin map.
+- [ ] `Serial` binding (HWCDC, USBCDC or UART0) and its pins written down.
+- [ ] Every analog input on ADC1 (GPIO32–39 on the classic ESP32, GPIO1–10 on the S3), read with `analogReadMilliVolts()`, inside the attenuation's range.
+- [ ] App slot size from the partition list noted next to the current image size; OTA needs two slots.
+- [ ] Strapping pins (GPIO0, 3, 45, 46 on the S3) and the `VDD_SPI` eFuse state noted; nothing loads GPIO45 at boot.
 - [ ] PSRAM allocation test passed, not just `getPsramSize()`.
 - [ ] SD probe result recorded, and which bus it shares.
 - [ ] After-setup GPIO table reviewed; free pins listed from the vendor pinout.
@@ -209,12 +234,20 @@ The `#ifdef` block is deliberately verbose: `SOC_*_SUPPORTED` macros are defined
 - Trusting `psramFound()` or a board definition's PSRAM claim without allocating.
 - Reading an I2C address as an identification. Two parts share 0x34 on display boards alone.
 - Leaving the boot report on in production: it waits for a USB monitor with CDC on boot and prints the partition map.
-- Treating `SOC_BT_SUPPORTED` as Classic Bluetooth. Use the chip feature bit.
+- Treating `SOC_BT_SUPPORTED` as Classic Bluetooth. Use `SOC_BT_CLASSIC_SUPPORTED` or the chip feature bit.
 - Identifying a board by its module. The CYD family shares one marking across three panels.
+- Scanning I2C with a line held low and reading the empty result as "no devices".
+- Loading GPIO45 at boot on an S3. It sets the flash and PSRAM rail voltage.
+- A battery or sensor on an ADC2 pin with Wi-Fi up. When the read loses to the radio (always on the classic ESP32 under IDF 4.4, intermittently elsewhere), 3.3.12 `analogRead()` returns 0 and logs nothing; 2.0.14 logs and returns 0.
+- Scaling a raw `analogRead()` by 3300/4095 and calling it volts. The reference varies by chip; the calibrated call exists for this.
 
 ## Sources
 
 - arduino-esp32 3.3.12 at `94afccf`: [`cores/esp32/chip-debug-report.cpp`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/cores/esp32/chip-debug-report.cpp), [`main.cpp`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/cores/esp32/main.cpp), [`Arduino.h`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/cores/esp32/Arduino.h), [`Esp.h`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/cores/esp32/Esp.h), [`esp32-hal.h`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/cores/esp32/esp32-hal.h) (`temperatureRead`), [`libraries/Wire/src/Wire.h`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/libraries/Wire/src/Wire.h), [`libraries/SD/src/SD.h`](https://github.com/espressif/arduino-esp32/blob/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/libraries/SD/src/SD.h), [`variants/`](https://github.com/espressif/arduino-esp32/tree/94afccf35fb1e401facddbcf9e13bcf7c76a31d8/variants)
 - ESP-IDF v5.5.1: [`esp_chip_info.h`](https://github.com/espressif/esp-idf/blob/v5.5.1/components/esp_hw_support/include/esp_chip_info.h), [`esp_flash_encrypt.h`](https://github.com/espressif/esp-idf/blob/v5.5.1/components/bootloader_support/include/esp_flash_encrypt.h), [`esp_secure_boot.h`](https://github.com/espressif/esp-idf/blob/v5.5.1/components/bootloader_support/include/esp_secure_boot.h), and `components/soc/<target>/include/soc/soc_caps.h` for esp32, esp32s2, esp32s3, esp32c3, esp32c6, esp32c5 and esp32p4
 - Cheap Yellow Display: [witnessmenow/ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/tree/0564a140c76de76ef34a8b7115044e7c6c852695) (`cyd.md`, `TROUBLESHOOTING.md`, `PINS.md`), [rzeldent/platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton/tree/e49cbfed45800d22e3d38c3dfd7b4a1e5a3b3e47)
+- arduino-esp32 3.3.12: [`cores/esp32/HardwareSerial.h`](https://github.com/espressif/arduino-esp32/blob/3.3.12/cores/esp32/HardwareSerial.h) (`Serial` bound by `ARDUINO_USB_CDC_ON_BOOT` and `ARDUINO_USB_MODE`), [`libraries/Wire/src/Wire.cpp`](https://github.com/espressif/arduino-esp32/blob/3.3.12/libraries/Wire/src/Wire.cpp) (50 ms default timeout).
+- ADC: ESP-IDF v4.4.6 ADC pages for the [ESP32](https://docs.espressif.com/projects/esp-idf/en/v4.4.6/esp32/api-reference/peripherals/adc.html) (channel lists, `ESP_ERR_TIMEOUT` once `esp_wifi_start()`, attenuation ranges) and the [ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/v4.4.6/esp32s3/api-reference/peripherals/adc.html) ("may fail" with Wi-Fi, ranges); ESP-IDF v5.5.1 [ADC oneshot](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32/api-reference/peripherals/adc_oneshot.html) ("ADC2 is also used by Wi-Fi", `ESP_ERR_TIMEOUT`) and [ADC calibration](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32/api-reference/peripherals/adc_calibration.html) (1000 to 1200 mV reference); arduino-esp32 [3.3.12 `esp32-hal-adc.c`](https://github.com/espressif/arduino-esp32/blob/3.3.12/cores/esp32/esp32-hal-adc.c) (`analogRead` ignores the read's return code; `analogReadMilliVolts` uses `adc_cali`) and [2.0.14 `esp32-hal-adc.c`](https://github.com/espressif/arduino-esp32/blob/2.0.14/cores/esp32/esp32-hal-adc.c) ("ADC2 is in use by Wi-Fi" log line); arduino-esp32 3.3.12 `tools/partitions/*.csv` (slot sizes).
+- Datasheets (HTML editions at documentation.espressif.com, read 2026-11-06): ESP32 (strapping pins GPIO0, 2, 5, 12, 15), ESP32-C3 (GPIO2, 8, 9; USB on 18/19), ESP32-C6 (GPIO4, 5, 8, 9, 15; USB on 12/13); ESP32-WROVER-E datasheet v2.4 pin table (ADC channels, input-only GPIO34–39).
+- ESP32-S3-WROOM-1 / WROOM-1U datasheet v1.8 (pin definitions, strapping pins, `VDD_SPI` voltage control, octal-PSRAM and 1.8 V module notes): https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf; ESP-IDF USB Serial/JTAG Controller Console page (GPIO19/20, fixed function, lost in sleep): https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/api-guides/usb-serial-jtag-console.html
 - Related practices in this repository: GUI guide Practice 15 (vendor bring-up by manufacturer), Bluetooth guide Practice 1 (radio matrix by chip), debugging guide Practice 1 (reset-reason ring), WiFi errata diagnostics section (what the radio can report).
