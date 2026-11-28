@@ -2,6 +2,10 @@
 
 Notable changes to the guides, newest first. Each correction was checked against primary sources (pinned library or core source, vendor documentation) before it went in.
 
+## 2026-11-28: Classic ESP32 dev board with ESP-AT, and a generic dev-board self-test
+
+New `board/research_notes/esp32_devkit_at_firmware_examination.md` and `board/esp32_devkit_test/`: a CP2102 development board (ESP32-D0WD-V3) that arrived running Espressif's AT firmware. AT commands do not answer on the USB port because the AT port is UART1 on GPIO16/17; the image carries the stock sample RSA private keys; country and channel range are compiled into its parameter block. The self-test (pull classification, bridge and drive checks on 20 pins, Wi-Fi and Bluetooth LE scans) passed. The AT port itself was not exercised.
+
 ## 2026-11-28: DIYMall ESP32-C5 mini examination and radio checks
 
 New `board/research_notes/diymall_esp32c5_mini_examination.md` and `board/c5_bandscan/` (work of 2026-11-27, published now): an ESP32-C5 board read through the ROM and from the seller's schematic, with a per-range dual-band Wi-Fi scan and a Bluetooth LE and IEEE 802.15.4 survey. The external antenna connector is not in circuit unless a 0 Ω link is moved; the seller's pinout labels the UART TX pad with a USB pin's number; the factory firmware is a Wi-Fi test sketch on the UART pads, not AT firmware. All three radios worked on the on-board antenna; two identical scans differed by up to 5 dB in the 5 GHz means.
