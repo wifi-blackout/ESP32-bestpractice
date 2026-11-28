@@ -2,6 +2,10 @@
 
 Notable changes to the guides, newest first. Each correction was checked against primary sources (pinned library or core source, vendor documentation) before it went in.
 
+## 2026-11-28: LilyGO T3 V1.6.1 examination and self-test
+
+New `board/research_notes/lilygo_t3_v161_examination.md` and `board/t3_v161_test/`: a LilyGO T3 (LoRa32) V1.6.1 with a 915 MHz SX1276, identified through the ROM and tested with a firmware that never transmits. The board turned out to be the TCXO build, whose radio stays in sleep until GPIO33 is driven high while SPI still answers; the marking does not distinguish it from the crystal build. Also recorded: an OLED left mid-byte by a reset holding SDA low (the test now clocks the bus free), 4.3 V on the battery pin meaning no battery, and the boot straps on the SD and radio buses. Not tested: transmit, packet reception, SD with a card, battery operation.
+
 ## 2026-11-28: LilyGO ESP32-S2 dongle factory firmware reading
 
 New `board/research_notes/lilygo_t_dongle_s2_factory_firmware.md`: a LilyGO T-Dongle ESP32-S2 (unidentified when it arrived; the owner later confirmed the model, and the vendor's pin list matches the pins read from the image) read through the ROM loader (chip, flash, eFuses, security state), its 4 MB flash backed up and verified, and the factory image disassembled for its pin map (ST7789 on GPIO33 to GPIO38, SD card over SPI on GPIO10 to GPIO13, I2C connector on GPIO43/44, LED on GPIO39). Six items for the guides: the I2C connector sits on the UART0 pins, the factory test waits for the vendor's Wi-Fi with no timeout, the image and NVS hold that network's password in plain text, the `esptool` sequence that works on a chip with only native USB, an old factory core is not a recommendation, and the factory image is the pin map when there is no schematic. Nothing was flashed to the board; the display, card slot and connector were not exercised.
