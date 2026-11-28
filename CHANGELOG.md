@@ -2,6 +2,10 @@
 
 Notable changes to the guides, newest first. Each correction was checked against primary sources (pinned library or core source, vendor documentation) before it went in.
 
+## 2026-11-28: DIYMall ESP32-C5 mini examination and radio checks
+
+New `board/research_notes/diymall_esp32c5_mini_examination.md` and `board/c5_bandscan/` (work of 2026-11-27, published now): an ESP32-C5 board read through the ROM and from the seller's schematic, with a per-range dual-band Wi-Fi scan and a Bluetooth LE and IEEE 802.15.4 survey. The external antenna connector is not in circuit unless a 0 Ω link is moved; the seller's pinout labels the UART TX pad with a USB pin's number; the factory firmware is a Wi-Fi test sketch on the UART pads, not AT firmware. All three radios worked on the on-board antenna; two identical scans differed by up to 5 dB in the 5 GHz means.
+
 ## 2026-11-28: LilyGO T3 V1.6.1 examination and self-test
 
 New `board/research_notes/lilygo_t3_v161_examination.md` and `board/t3_v161_test/`: a LilyGO T3 (LoRa32) V1.6.1 with a 915 MHz SX1276, identified through the ROM and tested with a firmware that never transmits. The board turned out to be the TCXO build, whose radio stays in sleep until GPIO33 is driven high while SPI still answers; the marking does not distinguish it from the crystal build. Also recorded: an OLED left mid-byte by a reset holding SDA low (the test now clocks the bus free), 4.3 V on the battery pin meaning no battery, and the boot straps on the SD and radio buses. Not tested: transmit, packet reception, SD with a card, battery operation.
