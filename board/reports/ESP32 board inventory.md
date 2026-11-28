@@ -85,6 +85,8 @@ That last table is the fastest honest answer to "which pins does this firmware a
 **How.**
 - Photograph the back of the board and write the printed model and any version mark into the inventory.
 - Look for the board under `variants/` in arduino-esp32 (118 vendor variants at 3.3.12: Adafruit, DFRobot, LilyGO, M5Stack, Seeed, SparkFun, Waveshare) and note `ARDUINO_BOARD` from the boot report. If there is no variant, note which generic board you built for and why.
+- Back up the factory image before the first flash (`esptool read-flash 0 ALL`, then `verify-flash`). With no schematic it is the pin map: the constants passed to `SPI.begin`, `Wire.begin`, `SD.begin` and `pinMode` can be read from a disassembly, as was done for a LilyGO T-Dongle ESP32-S2 ([note](../research_notes/lilygo_t_dongle_s2_factory_firmware.md)); the vendor's source, found later, matched. The same dump shows what a previous owner or the factory left in NVS, Wi-Fi passwords included; `esptool erase-flash` before passing a board on.
+- Check whether a connector uses the UART0 pins (GPIO43/44 on the S2 and S3, GPIO1/3 on the classic ESP32). On that dongle the I2C connector does, so the ROM's boot messages and any UART0 console land on the I2C clock line.
 - Run the vendor's example or factory image before your own code (GUI guide, Practice 15) and write down the commit, core version and IDE settings that worked.
 - Note the module's strapping pins and its flash and PSRAM voltage. On the S3 the strapping pins are GPIO0 and GPIO46 (boot mode), GPIO45 (`VDD_SPI` voltage) and GPIO3 (JTAG source, no internal pull; ignored at reset unless `EFUSE_STRAP_JTAG_SEL` is burned, so on a stock chip it is not a strap in practice) (h, ESP32-S3-WROOM-1 datasheet v1.8). GPIO45 has a weak pull-down and is sampled at reset: low gives the flash and PSRAM rail 3.3 V, high gives 1.8 V, unless `EFUSE_VDD_SPI_FORCE` is burned, when `EFUSE_VDD_SPI_TIEH` decides and the pin is ignored (h). So a peripheral that pulls GPIO45 high at boot on an ordinary module starves the flash, and the other direction is worse: on a 1.8 V design whose eFuse is not burned, GPIO45 low at reset puts 3.3 V on 1.8 V memory. On a V-suffix module (1.8 V PSRAM; `N16R16VA` in the WROOM-1 family) the datasheet states the rail is 1.8 V without saying how it is fixed, so read `espefuse.py summary` for `VDD_SPI_FORCE` and `VDD_SPI_TIEH` before treating GPIO45 as free (i), and never put 3.3 V logic on GPIO47 or GPIO48 there, which sit in the 1.8 V domain (h). Octal PSRAM takes GPIO33 to GPIO37 on the chip; the WROOM-1 brings out only 35 to 37 of those, and marks them as taken on R8 and R16V modules (h). The camera guide's Practice 7 has the same list for a bare-chip board. The other chips' strapping pins, from their datasheets (h): classic ESP32, GPIO0 and GPIO2 (boot mode), GPIO12 (`MTDI`, the `VDD_SDIO` flash voltage, pulled high at reset it selects 1.8 V and a 3.3 V module does not boot until the pin is released), GPIO15 (`MTDO`, ROM log on U0TXD) and GPIO5; ESP32-C3, GPIO2, GPIO8 and GPIO9 (boot mode, GPIO8 also the ROM log), USB on GPIO18 and 19; ESP32-C6, GPIO8, GPIO9 and GPIO15 (boot mode, ROM log, JTAG source) plus GPIO4 and GPIO5 for SDIO timing, USB on GPIO12 and 13. A button or a sensor that holds one of these at reset changes the boot, not the firmware, which is why the symptom is a board that "sometimes" will not start.
 
@@ -223,6 +225,8 @@ The `#ifdef` block is deliberately verbose: `SOC_*_SUPPORTED` macros are defined
 - [ ] `Serial` binding (HWCDC, USBCDC or UART0) and its pins written down.
 - [ ] Every analog input on ADC1 (GPIO32–39 on the classic ESP32, GPIO1–10 on the S3), read with `analogReadMilliVolts()`, inside the attenuation's range.
 - [ ] App slot size from the partition list noted next to the current image size; OTA needs two slots.
+- [ ] Factory flash backed up and verified before the first write; BOOT button located on boards whose only port is native USB (ESP32-S2).
+- [ ] No connector or peripheral on the UART0 pins, or the console moved off UART0.
 - [ ] Strapping pins (GPIO0, 3, 45, 46 on the S3) and the `VDD_SPI` eFuse state noted; nothing loads GPIO45 at boot.
 - [ ] PSRAM allocation test passed, not just `getPsramSize()`.
 - [ ] SD probe result recorded, and which bus it shares.
@@ -237,6 +241,8 @@ The `#ifdef` block is deliberately verbose: `SOC_*_SUPPORTED` macros are defined
 - Treating `SOC_BT_SUPPORTED` as Classic Bluetooth. Use `SOC_BT_CLASSIC_SUPPORTED` or the chip feature bit.
 - Identifying a board by its module. The CYD family shares one marking across three panels.
 - Scanning I2C with a line held low and reading the empty result as "no devices".
+- Reading a silent factory board as dead. One factory test waits for the vendor's own Wi-Fi with no timeout and prints to its display only.
+- Flashing over the factory image without a backup. It was the only record of the pin map.
 - Loading GPIO45 at boot on an S3. It sets the flash and PSRAM rail voltage.
 - A battery or sensor on an ADC2 pin with Wi-Fi up. When the read loses to the radio (always on the classic ESP32 under IDF 4.4, intermittently elsewhere), 3.3.12 `analogRead()` returns 0 and logs nothing; 2.0.14 logs and returns 0.
 - Scaling a raw `analogRead()` by 3300/4095 and calling it volts. The reference varies by chip; the calibrated call exists for this.
