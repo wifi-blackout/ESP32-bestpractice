@@ -2,6 +2,10 @@
 
 Notable changes to the guides, newest first. Each correction was checked against primary sources (pinned library or core source, vendor documentation) before it went in.
 
+## 2026-11-28: ESP32-S3 N16R8 dev board examination and self-test
+
+New `board/research_notes/esp32s3_n16r8_hw678_examination.md` and `board/s3_devkit_test/`: an ESP32-S3 development board (silk `HW678 v0.0.0`, CH343 bridge) with 16 MB flash and 8 MB PSRAM. A single 16 MB read through the bridge failed at two baud rates and a chunked read with retries verified; the factory image is a 4 MB build on a 16 MB board; the flash voltage is fixed by eFuse so GPIO45 is not a live strap here. Self-test (PSRAM, 26 pins, Wi-Fi, Bluetooth LE) passed. The native USB socket and the LEDs' pins were not examined.
+
 ## 2026-11-28: Classic ESP32 dev board with ESP-AT, and a generic dev-board self-test
 
 New `board/research_notes/esp32_devkit_at_firmware_examination.md` and `board/esp32_devkit_test/`: a CP2102 development board (ESP32-D0WD-V3) that arrived running Espressif's AT firmware. AT commands do not answer on the USB port because the AT port is UART1 on GPIO16/17; the image carries the stock sample RSA private keys; country and channel range are compiled into its parameter block. The self-test (pull classification, bridge and drive checks on 20 pins, Wi-Fi and Bluetooth LE scans) passed. The AT port itself was not exercised.
