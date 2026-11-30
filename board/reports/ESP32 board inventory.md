@@ -226,7 +226,7 @@ The `#ifdef` block is deliberately verbose: `SOC_*_SUPPORTED` macros are defined
 - [ ] Every analog input on ADC1 (GPIO32–39 on the classic ESP32, GPIO1–10 on the S3), read with `analogReadMilliVolts()`, inside the attenuation's range.
 - [ ] App slot size from the partition list noted next to the current image size; OTA needs two slots.
 - [ ] Factory flash backed up and verified before the first write; BOOT button located on boards whose only port is native USB (ESP32-S2).
-- [ ] No connector or peripheral on the UART0 pins, or the console moved off UART0.
+- [ ] No connector or peripheral on the UART0 pins, or the console moved off UART0 (the ROM still prints its boot messages on the TX pin at every reset, whatever the application does).
 - [ ] Strapping pins (GPIO0, 3, 45, 46 on the S3) and the `VDD_SPI` eFuse state noted; nothing loads GPIO45 at boot.
 - [ ] PSRAM allocation test passed, not just `getPsramSize()`.
 - [ ] SD probe result recorded, and which bus it shares.

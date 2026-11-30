@@ -9,9 +9,9 @@ One board, attached to a Mac through the USB socket marked `COM`. From the owner
 | Chip | ESP32-S3 revision v0.2, dual core, 40 MHz crystal, 8 MB PSRAM in the package (eFuse: AP Memory, 3.3 V) | (m) |
 | Flash | 16 MB, manufacturer `0x20`, device `0x4018`, quad | (m) |
 | `COM` socket | WCH CH343 bridge (vendor `0x1A86`, product `0x55D3`) to UART0 | (m) |
-| eFuses | `VDD_SPI_FORCE` and `VDD_SPI_XPD` set, so the flash rail is fixed at 3.3 V and GPIO45 no longer selects it; GPIO33 to 37 supplied from `VDD_SPI`; no secure boot, no flash encryption, key blocks empty | (m) |
+| eFuses | `VDD_SPI_FORCE`, `VDD_SPI_XPD` and `VDD_SPI_TIEH` set, so the flash rail is fixed at 3.3 V (`TIEH` is the bit that chooses the voltage; clear, the forced rail would be 1.8 V) and GPIO45 no longer selects it; GPIO33 to 37 supplied from `VDD_SPI`; no secure boot, no flash encryption, key blocks empty | (m) |
 | PSRAM | 8 MB found; 7.8 MB written and read back with two patterns, no bad words, 0.9 s | (m) |
-| Pins | 26 header GPIOs: all follow their internal pulls, no bridges, all drive both ways. Straps at rest: GPIO0 high, GPIO45 low, GPIO46 low | (m) |
+| Pins | 26 header GPIOs: all follow their internal pulls, no bridges, all drive both ways (measured at the chip; the header solder joints were not probed). Straps at rest: GPIO0 high, GPIO45 low, GPIO46 low | (m) |
 | Radios | Wi-Fi scan 20 networks, strongest −32 dBm; Bluetooth LE 44 devices | (m) |
 
 ## The firmware it arrived with (f)
@@ -40,9 +40,13 @@ With `VDD_SPI_FORCE` burned, the GPIO45 strap is ignored for the flash rail (m).
 
 [`board/s3_devkit_test`](../s3_devkit_test/README.md): 6 passed, 0 failed (m).
 
+## LEDs
+
+- The addressable LED is on **GPIO48**, colour order green-red-blue as the core assumes: the owner saw red, green, blue, white in the GPIO48 phase and nothing in the GPIO38 phase (o). The four red and three white marker blinks appeared as sent (o), and edge counts on both pins showed each write reaching only its own pin (m).
+- From the owner (o): red is on constantly (power); blue blinks during programming and green a little, and green flickers after a reset. That fits blue following data from the computer to the board and green data from the board to the computer (i). BOOT reruns the self-test.
+
 ## Not done
 
 - The `USB` socket, the OTG jumper, and USB host or device operation.
-- The addressable LED is on **GPIO48**, colour order green-red-blue as the core assumes: the owner saw red, green, blue, white in the GPIO48 phase and nothing in the GPIO38 phase (o). The four red and three white marker blinks appeared as sent (o), and edge counts on both pins showed each write reaching only its own pin (m).
-- From the owner (o): red is on constantly (power); blue blinks during programming and green a little, and green flickers after a reset. That fits blue following data from the computer to the board and green data from the board to the computer (i). BOOT reruns the self-test.
+- Which pins or bridge signals the three plain LEDs are wired to.
 - The factory sketch was not disassembled.

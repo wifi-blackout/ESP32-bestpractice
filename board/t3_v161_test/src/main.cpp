@@ -60,6 +60,7 @@ static void testChip() {
 
 // ---------------------------------------------------------------- OLED and I2C
 static void testI2C() {
+  Wire.end();                                       // a rerun starts from plain GPIOs
   int sclUp = level(T3_OLED_SCL, INPUT_PULLUP), sdaUp = level(T3_OLED_SDA, INPUT_PULLUP);
   int sclDn = level(T3_OLED_SCL, INPUT_PULLDOWN), sdaDn = level(T3_OLED_SDA, INPUT_PULLDOWN);
   int clocks = 0;
@@ -70,6 +71,8 @@ static void testI2C() {
     pinMode(T3_OLED_SDA, INPUT_PULLUP);
     pinMode(T3_OLED_SCL, OUTPUT_OPEN_DRAIN);
     while (!digitalRead(T3_OLED_SDA) && clocks < 18) { digitalWrite(T3_OLED_SCL, LOW); delayMicroseconds(10); digitalWrite(T3_OLED_SCL, HIGH); delayMicroseconds(10); clocks++; }
+    // Stop: SDA may only change while SCL is low, then rises while SCL is high.
+    digitalWrite(T3_OLED_SCL, LOW); delayMicroseconds(10);
     pinMode(T3_OLED_SDA, OUTPUT_OPEN_DRAIN); digitalWrite(T3_OLED_SDA, LOW); delayMicroseconds(10);
     digitalWrite(T3_OLED_SCL, HIGH); delayMicroseconds(10); digitalWrite(T3_OLED_SDA, HIGH); delayMicroseconds(10);
     sdaUp = level(T3_OLED_SDA, INPUT_PULLUP);
@@ -123,6 +126,7 @@ static void testRadio() {
   SPI.begin(T3_LORA_SCK, T3_LORA_MISO, T3_LORA_MOSI, T3_LORA_CS);
 
   // Reset line: change a register, pulse reset, and the register must be back at its default.
+  // The chip is in its FSK register bank here, where 0x39 is the node address (default 0x00).
   wr(0x01, 0x00); wr(0x39, 0xA5);
   uint8_t before = rd(0x39);
   pinMode(T3_LORA_RST, OUTPUT); digitalWrite(T3_LORA_RST, LOW); delay(10); digitalWrite(T3_LORA_RST, HIGH); delay(15);
@@ -142,6 +146,8 @@ static void testRadio() {
   wr(0x01, 0x00); delay(5); wr(0x01, 0x80); delay(5); wr(0x01, 0x81); delay(10);
   bool tcxo = false, running = rd(0x01) == 0x81;
   if (!running) {
+    // On a crystal build GPIO33 is the radio's DIO1 output. Reaching this line there means the
+    // crystal did not start; the pin is then driven against DIO1 for about 20 ms before it is released.
     pinMode(T3_LORA_DIO1, OUTPUT); digitalWrite(T3_LORA_DIO1, HIGH); delay(10);
     wr(0x4B, rd(0x4B) | 0x10);                     // RegTcxo: take the reference from the TCXO input
     wr(0x01, 0x81); delay(10);
@@ -152,21 +158,22 @@ static void testRadio() {
        " opmode=0x" + String(rd(0x01), HEX), !running ? "stuck in sleep" : tcxo ? "TCXO on IO33" : "crystal");
   if (!running) { emit("INFO", "lora_rx", "skipped=oscillator_not_running", "skipped"); return; }
   wr(0x1D, 0x72); wr(0x1E, 0x70); wr(0x26, 0x04); wr(0x0C, 0x23);
-  bool modeOk = true;
 
   // Receive-side noise floor on five channels across 902-928 MHz.
   static const uint32_t ch[] = {903000000, 909000000, 915000000, 921000000, 927000000};
-  String floor; int worst = -200, best = 0; bool pllOk = true;
+  String floor; int worst = -200, best = 200; bool modeOk = true;
   for (uint32_t f : ch) {
     wr(0x01, 0x81); setFreq(f); wr(0x01, 0x85); delay(25);
-    if ((rd(0x01) & 0x07) != 0x05) pllOk = false;
+    if ((rd(0x01) & 0x07) != 0x05) modeOk = false;
     long sum = 0; int peak = -200;
     for (int i = 0; i < 40; i++) { int r = -157 + rd(0x1B); sum += r; if (r > peak) peak = r; delay(2); }
     int mean = sum / 40;
     floor += String(floor.length() ? " " : "") + (f / 1000000) + "MHz=" + mean + "/" + peak;
     if (mean > worst) worst = mean; if (mean < best) best = mean;
   }
-  bool rxOk = modeOk && pllOk && best < -80 && best > -150;   // a dead front end reads the rail, a live one a plausible floor
+  // Every channel must read a plausible floor: a dead front end reads a rail. This shows the receiver
+  // runs and reports; it does not show that the antenna path or the demodulator work.
+  bool rxOk = modeOk && best > -150 && worst < -80;
   emit(rxOk ? "PASS" : "FAIL", "lora_rx", String("mode_readback=") + (modeOk ? "ok" : "bad") + " rssi_dbm_mean/peak " + floor,
        String("floor ") + best + ".." + worst);
 
@@ -206,8 +213,9 @@ static void testSD() {
   const char *t = SD.cardType() == CARD_MMC ? "MMC" : SD.cardType() == CARD_SD ? "SDSC" : SD.cardType() == CARD_SDHC ? "SDHC" : "unknown";
   uint32_t mb = (uint32_t)(SD.cardSize() >> 20); int entries = 0;
   File root = SD.open("/");                         // read only
+  bool opened = root;                               // close() clears the object, so keep the answer
   if (root) { while (File f = root.openNextFile()) { entries++; f.close(); } root.close(); }
-  emit(root ? "PASS" : "FAIL", "sd", String("card=") + t + " size_mb=" + mb + " root_entries=" + entries, String(t) + " " + mb + "MB");
+  emit(opened ? "PASS" : "FAIL", "sd", String("card=") + t + " size_mb=" + mb + " root_entries=" + entries, String(t) + " " + mb + "MB");
   SD.end();
 }
 
@@ -216,7 +224,7 @@ static void testBattery() {
   long sum = 0; int lo = 9999, hi = 0;
   for (int i = 0; i < 32; i++) { int mv = analogReadMilliVolts(PIN_BAT); sum += mv; lo = min(lo, mv); hi = max(hi, mv); delay(2); }
   int pin = sum / 32, bat = pin * 2;                // 100k/100k divider on the board
-  const char *guess = bat < 500 ? "no_battery_or_switch_off" : bat > 4300 ? "charger_output_no_battery" : "battery_present";
+  const char *guess = bat < 500 ? "no_battery_or_switch_off" : bat > 4250 ? "charger_output_no_battery" : "battery_present";
   emit("INFO", "battery", String("pin_mv=") + pin + " battery_mv=" + bat + " spread_mv=" + (hi - lo) + " guess=" + guess, String(bat) + "mV");
 }
 
@@ -238,7 +246,7 @@ static void testBle() {
   int n = r ? r->getCount() : -1, best = -127;
   for (int i = 0; i < n; i++) best = max(best, r->getDevice(i).getRSSI());
   scan->clearResults();
-  BLEDevice::deinit(true);
+  BLEDevice::deinit(false);                         // true would release memory the stack needs for a rerun
   if (n <= 0) { emit("FAIL", "ble", String("devices=") + n, "none"); return; }
   emit("PASS", "ble", String("devices=") + n + " strongest_dbm=" + best + " scan_s=4", String(n) + " dev " + best + "dBm");
 }

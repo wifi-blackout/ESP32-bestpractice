@@ -24,6 +24,7 @@ static const int PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
 static const int NPINS = sizeof PINS / sizeof PINS[0];
 static const int PIN_BOOT = 0;
 static const int LED_PINS[] = {48, 38};
+static bool held[sizeof PINS / sizeof PINS[0]];   // set by the pull test: something outside holds the pin
 
 static String report;
 static int nPass, nFail, runNo;
@@ -71,6 +72,7 @@ static void testPulls() {
     int p = PINS[i];
     int hi = level(p, INPUT_PULLUP), lo = level(p, INPUT_PULLDOWN);
     pinMode(p, INPUT);
+    held[i] = !(hi && !lo);
     if (hi && !lo) freeN++;
     else if (hi && lo) add(high, p);
     else if (!hi && !lo) add(low, p);
@@ -97,17 +99,21 @@ static void testBridges() {
   emit(n ? "FAIL" : "PASS", "bridges", String("pins=") + NPINS + " followers=" + (n ? pairs : "none"));
 }
 
+// Pins the pull test found held from outside are not driven: that could be a short to a supply.
 static void testDrive() {
-  String bad;
+  String bad, skipped; int tested = 0;
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
+    if (held[i]) { add(skipped, p); continue; }
+    tested++;
     pinMode(p, OUTPUT);
     digitalWrite(p, LOW); delay(1); int lo = digitalRead(p);
     digitalWrite(p, HIGH); delay(1); int hi = digitalRead(p);
     pinMode(p, INPUT);
     if (lo || !hi) add(bad, p);
   }
-  emit(bad.length() ? "FAIL" : "PASS", "drive", String("pins=") + NPINS + " cannot_drive=" + (bad.length() ? bad : "none"));
+  emit(bad.length() ? "FAIL" : "PASS", "drive", String("pins=") + tested + " skipped=" + (skipped.length() ? skipped : "none") +
+       " cannot_drive=" + (bad.length() ? bad : "none"));
 }
 
 static void testWifi() {
@@ -127,7 +133,7 @@ static void testBle() {
   int n = r ? r->getCount() : -1, best = -127;
   for (int i = 0; i < n; i++) best = max(best, r->getDevice(i).getRSSI());
   scan->clearResults();
-  BLEDevice::deinit(true);
+  BLEDevice::deinit(false);                        // true would release memory the stack needs for a rerun
   if (n <= 0) { emit("FAIL", "ble", String("devices=") + n); return; }
   emit("PASS", "ble", String("devices=") + n + " strongest_dbm=" + best + " scan_s=4");
 }

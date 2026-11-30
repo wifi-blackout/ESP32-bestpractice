@@ -12,8 +12,8 @@ A small Arduino firmware (PlatformIO, arduino-esp32 3.3.x) for the LilyGO T3 V1.
 | chip | Model, revision, flash, PSRAM, free heap, reset reason | INFO |
 | lora_spi | Reads the SX1276 version register (expects 0x12) | PASS/FAIL |
 | lora_reset | Writes a register, pulses GPIO23, checks the register is back at its default | PASS/FAIL |
-| lora_osc | Asks for standby. If the chip stays in sleep, drives GPIO33 high, selects the TCXO input and asks again | PASS, naming `crystal` or `tcxo_enabled_by_gpio33`; FAIL if neither works |
-| lora_rx | Receive mode on 903, 909, 915, 921 and 927 MHz; mean and peak RSSI of 40 readings each | PASS if the floor is between −150 and −80 dBm |
+| lora_osc | Asks for standby. If the chip stays in sleep, drives GPIO33 high, selects the TCXO input and asks again | PASS, naming `crystal` or `tcxo_enabled_by_gpio33`; FAIL if neither works. On a crystal build whose crystal is dead, GPIO33 is driven against the radio's DIO1 output for about 20 ms |
+| lora_rx | Receive mode on 903, 909, 915, 921 and 927 MHz; mean and peak RSSI of 40 readings each | PASS if the mean on every channel is between −150 and −80 dBm. Shows that the receiver runs, not that the antenna path or demodulator work |
 | lora_dio0 | Runs a channel-activity detection and waits for CadDone on GPIO26 | PASS/FAIL |
 | lora_dio1 | Crystal boards: a receive with a short timeout, waits for RxTimeout on GPIO33. TCXO boards: skipped, the pin is the oscillator enable | PASS/FAIL or INFO |
 | sd | Mounts a card over SPI (CS 13, MOSI 15, MISO 2, SCK 14), read only | PASS, or INFO with no card |
@@ -38,9 +38,9 @@ Remove the SD card before uploading: its data-out line is on GPIO2, a boot strap
 
 ## Result on one board (marked `T3_V1.6.1 20210104`, 915 MHz)
 
-- All eight verdict steps passed: OLED at 0x3C with external pull-ups, SX1276 version 0x12, reset line, oscillator, receive floor −103 to −105 dBm on five channels, DIO0, Wi-Fi (17 networks), Bluetooth LE (41 devices).
+- All eight steps that gave a verdict passed (`lora_dio1` and `sd` reported INFO: TCXO build, no card): OLED at 0x3C with external pull-ups, SX1276 version 0x12, reset line, oscillator, receive floor −103 to −105 dBm on five channels, DIO0, Wi-Fi (17 networks), Bluetooth LE (41 devices).
 - **It is the TCXO build.** The radio stayed in sleep until GPIO33 was driven high. The board marking does not say so.
-- Battery pin read 4.31 V with no battery connected (the charger's output), so a reading above about 4.25 V means "no battery", not "full".
+- Battery pin read 4.31 V with no battery connected (the charger's output), so on this board a reading above about 4.25 V most likely means "no battery", not "full" (one reading, no battery tried).
 - SDA was low at start-up on three of the first runs, each after a reset that had interrupted a display update. The bus-clear step is there for that.
 
 ## Limits

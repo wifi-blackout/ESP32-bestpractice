@@ -73,7 +73,7 @@ typedef enum {
     X_FREE,     // nothing on the net: must follow the internal pull-up and pull-down
     X_PULLUP,   // an external pull-up is allowed; must not be held low
     X_HIGH,     // an external pull-up is expected (I2C)
-    X_INFO,     // reported only
+    X_INFO,     // reported only; never driven
 } expect_t;
 
 typedef struct { uint8_t gpio; expect_t expect; const char *where; } pin_t;
@@ -230,7 +230,9 @@ static void test_gpio_pulls(void)
         pin_input(g, true, false);
 
         const char *state = up && !down ? "free" : up && down ? "held_high" : !up && !down ? "held_low" : "inverted";
-        s_held_low[i] = !up;
+        // Left out of the bridge test: pins held low, report-only pins, and free pins that something
+        // unexpected holds high (driving those low could be driving against a supply).
+        s_held_low[i] = !up || PINS[i].expect == X_INFO || (PINS[i].expect == X_FREE && down);
         bool ok;
         switch (PINS[i].expect) {
         case X_FREE:   ok = up && !down; break;
@@ -337,8 +339,12 @@ static esp_err_t led_init(void)
         .flags.msb_first = 1,
     };
     e = rmt_new_bytes_encoder(&b, &s_led_enc);
-    if (e != ESP_OK) return e;
-    return rmt_enable(s_led_ch);
+    if (e == ESP_OK) e = rmt_enable(s_led_ch);
+    if (e != ESP_OK) {   // leave nothing half-made for the next call to find
+        if (s_led_enc) { rmt_del_encoder(s_led_enc); s_led_enc = NULL; }
+        rmt_del_channel(s_led_ch); s_led_ch = NULL;
+    }
+    return e;
 }
 
 static void led_set(uint8_t r, uint8_t g, uint8_t b)

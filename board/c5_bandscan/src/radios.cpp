@@ -1,15 +1,35 @@
-// Bluetooth LE scan and IEEE 802.15.4 channel survey for an ESP32-C5 board. Both radios share the
+// Bluetooth LE scan and IEEE 802.15.4 channel survey for an ESP32-C5 board, and for other chips with
+// both radios (ESP32-H2, ESP32-C6) through the build flags below. On the C5 both radios share the
 // 2.4 GHz antenna with WiFi, which stays off here.
 //
-// Output lines start with "C5RADIO/1". The finished report is repeated every 10 s so the host need
+// Output lines start with RADIO_TAG ("C5RADIO/1" unless the build sets another). The finished report is repeated every 10 s so the host need
 // not be listening. Press BOOT to run again.
 #include <Arduino.h>
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <esp_ieee802154.h>
 
-static const int PIN_BOOT = 28;
-static const int PIN_LED  = 23;   // lit when low
+// Board settings, overridable from platformio.ini. The defaults are the DIYMall ESP32-C5 mini.
+#ifndef RADIO_TAG
+#define RADIO_TAG "C5RADIO/1"
+#endif
+#ifndef RADIO_PIN_BOOT
+#define RADIO_PIN_BOOT 28
+#endif
+#ifndef RADIO_PIN_LED
+#define RADIO_PIN_LED 23          // a plain LED, lit when low; define RADIO_LED_RGB for an addressable one
+#endif
+static const int PIN_BOOT = RADIO_PIN_BOOT;
+static const int PIN_LED  = RADIO_PIN_LED;
+
+static void led(bool on)
+{
+#ifdef RADIO_LED_RGB
+  rgbLedWrite(PIN_LED, 0, 0, on ? 24 : 0);
+#else
+  digitalWrite(PIN_LED, on ? LOW : HIGH);
+#endif
+}
 static const int BLE_PASSES = 3;
 static const int BLE_SECONDS = 5;
 static const int ED_SAMPLES = 8;
@@ -69,7 +89,8 @@ static void ble_scan()
     int n = r ? r->getCount() : -1;
     for (int i = 0; i < n; i++) {
       BLEAdvertisedDevice d = r->getDevice(i);
-      const uint8_t *a = d.getAddress().getNative();
+      BLEAddress addr = d.getAddress();             // keep the object: getNative() points into it
+      const uint8_t *a = addr.getNative();
       int rssi = d.getRSSI(), k;
       for (k = 0; k < s_ndev; k++) if (!memcmp(s_dev[k].addr, a, 6)) break;
       if (k == s_ndev) {
@@ -83,7 +104,7 @@ static void ble_scan()
       if (rssi > s_dev[k].best) s_dev[k].best = rssi;
       if (d.haveName()) s_dev[k].named = true;
     }
-    Serial.printf("C5RADIO/1 PASS ble n=%d found=%d\n", p + 1, n);
+    Serial.printf(RADIO_TAG " PASS ble n=%d found=%d\n", p + 1, n);
     scan->clearResults();
   }
   int top = -200, named = 0, strong = 0; long tot = 0;
@@ -94,17 +115,17 @@ static void ble_scan()
     if (avg >= -70) strong++;
     if (s_dev[k].named) named++;
   }
-  if (s_ndev) line("C5RADIO/1 BLE devices=%d strongest_avg=%d mean_avg=%ld at_or_above_-70dBm=%d named=%d dropped=%d passes=%dx%ds",
+  if (s_ndev) line(RADIO_TAG " BLE devices=%d strongest_avg=%d mean_avg=%ld at_or_above_-70dBm=%d named=%d dropped=%d passes=%dx%ds",
                    s_ndev, top, tot / s_ndev, strong, named, dropped, BLE_PASSES, BLE_SECONDS);
-  else         line("C5RADIO/1 BLE devices=0 passes=%dx%ds", BLE_PASSES, BLE_SECONDS);
-  BLEDevice::deinit(true);
+  else         line(RADIO_TAG " BLE devices=0 passes=%dx%ds", BLE_PASSES, BLE_SECONDS);
+  BLEDevice::deinit(false);   // true would release memory the stack needs for the next run
 }
 
 // ---------------------------------------------------------------- IEEE 802.15.4
 static void ieee_survey()
 {
   esp_err_t e = esp_ieee802154_enable();
-  if (e != ESP_OK) { line("C5RADIO/1 FAIL 802.15.4 enable err=0x%x", e); return; }
+  if (e != ESP_OK) { line(RADIO_TAG " FAIL 802.15.4 enable err=0x%x", e); return; }
   esp_ieee802154_set_promiscuous(true);
   esp_ieee802154_set_rx_when_idle(true);
   uint32_t total = 0;
@@ -131,11 +152,11 @@ static void ieee_survey()
     total += f;
     char best[12] = "-";
     if (f) snprintf(best, sizeof best, "%d", (int)s_frame_best);
-    if (got) line("C5RADIO/1 154 ch=%d freq=%dMHz energy_max=%d energy_mean=%ld frames=%u frame_best_rssi=%s",
+    if (got) line(RADIO_TAG " 154 ch=%d freq=%dMHz energy_max=%d energy_mean=%ld frames=%u frame_best_rssi=%s",
                   ch, 2405 + 5 * (ch - 11), mx, sum / got, (unsigned)f, best);
-    else     line("C5RADIO/1 154 ch=%d freq=%dMHz energy=none frames=%u", ch, 2405 + 5 * (ch - 11), (unsigned)f);
+    else     line(RADIO_TAG " 154 ch=%d freq=%dMHz energy=none frames=%u", ch, 2405 + 5 * (ch - 11), (unsigned)f);
   }
-  line("C5RADIO/1 154 total_frames=%u energy_timeouts=%d listen_ms_per_channel=%u", (unsigned)total, timeouts,
+  line(RADIO_TAG " 154 total_frames=%u energy_timeouts=%d listen_ms_per_channel=%u", (unsigned)total, timeouts,
        (unsigned)LISTEN_MS);
   esp_ieee802154_disable();
 }
@@ -143,18 +164,20 @@ static void ieee_survey()
 static void run()
 {
   s_report = "";
-  digitalWrite(PIN_LED, LOW);
-  line("C5RADIO/1 INFO chip=%s rev=v%d.%d", ESP.getChipModel(), ESP.getChipRevision() / 100, ESP.getChipRevision() % 100);
+  led(true);
+  line(RADIO_TAG " INFO chip=%s rev=v%d.%d", ESP.getChipModel(), ESP.getChipRevision() / 100, ESP.getChipRevision() % 100);
   ble_scan();
   ieee_survey();
-  line("C5RADIO/1 DONE");
-  digitalWrite(PIN_LED, HIGH);
+  line(RADIO_TAG " DONE");
+  led(false);
 }
 
 void setup()
 {
   Serial.begin(115200);
+#ifndef RADIO_LED_RGB
   pinMode(PIN_LED, OUTPUT);
+#endif
   pinMode(PIN_BOOT, INPUT_PULLUP);
   delay(1500);
   run();
@@ -165,13 +188,13 @@ void loop()
   static uint32_t last;
   if (digitalRead(PIN_BOOT) == LOW) {
     while (digitalRead(PIN_BOOT) == LOW) delay(20);
-    Serial.println("C5RADIO/1 INFO boot_button pressed: running again");
+    Serial.println(RADIO_TAG " INFO boot_button pressed: running again");
     run();
     last = millis();
   }
   if (millis() - last >= 10000) {
     last = millis();
-    Serial.printf("\nC5RADIO/1 REPORT uptime_s=%u (press BOOT to run again)\n%s", (unsigned)(millis() / 1000), s_report.c_str());
+    Serial.printf("\n" RADIO_TAG " REPORT uptime_s=%u (press BOOT to run again)\n%s", (unsigned)(millis() / 1000), s_report.c_str());
   }
   delay(20);
 }

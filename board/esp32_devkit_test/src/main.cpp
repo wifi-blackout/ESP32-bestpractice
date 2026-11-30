@@ -17,6 +17,9 @@ static const int PINS[] = {0, 2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 2
 static const int NPINS = sizeof PINS / sizeof PINS[0];
 static const int INPUT_ONLY[] = {34, 35, 36, 39};   // no pulls, no output
 static const int PIN_BOOT = 0, PIN_LED = 2;
+static bool held[sizeof PINS / sizeof PINS[0]];   // set by the pull test: something outside holds the pin
+// GPIO16 and 17 are the in-package flash on PICO chips. (On WROVER modules they are the PSRAM: see the README.)
+static bool skipPin(int p) { return (p == 16 || p == 17) && strstr(ESP.getChipModel(), "PICO"); }
 
 static String report;
 static int nPass, nFail, runNo;
@@ -46,8 +49,10 @@ static void testPulls() {
   String high, low, odd; int freeN = 0;
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
+    if (skipPin(p)) { held[i] = true; continue; }
     int hi = level(p, INPUT_PULLUP), lo = level(p, INPUT_PULLDOWN);
     pinMode(p, INPUT);
+    held[i] = !(hi && !lo);
     if (hi && !lo) freeN++;
     else if (hi && lo) add(high, p);
     else if (!hi && !lo) add(low, p);
@@ -64,34 +69,39 @@ static void testPulls() {
 // Walking zero: every pin pulled up, one driven low at a time. Any other pin that follows is bridged to it.
 static void testBridges() {
   String pairs; int n = 0;
-  for (int i = 0; i < NPINS; i++) pinMode(PINS[i], INPUT_PULLUP);
+  for (int i = 0; i < NPINS; i++) if (!skipPin(PINS[i])) pinMode(PINS[i], INPUT_PULLUP);
   delay(5);
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
-    if (!digitalRead(p)) continue;                 // already low from outside: reported by the pull test
+    if (skipPin(p) || !digitalRead(p)) continue;   // already low from outside: reported by the pull test
     pinMode(p, OUTPUT); digitalWrite(p, LOW); delay(2);
     for (int j = 0; j < NPINS; j++) {
-      if (j == i) continue;
+      if (j == i || skipPin(PINS[j])) continue;
       if (!digitalRead(PINS[j])) { pairs += String(n ? "," : "") + p + ">" + PINS[j]; n++; }
     }
     pinMode(p, INPUT_PULLUP); delay(1);
   }
-  for (int i = 0; i < NPINS; i++) pinMode(PINS[i], INPUT);
+  for (int i = 0; i < NPINS; i++) if (!skipPin(PINS[i])) pinMode(PINS[i], INPUT);
   emit(n ? "FAIL" : "PASS", "bridges", String("pins=") + NPINS + " followers=" + (n ? pairs : "none"));
 }
 
-// Every pin must be able to drive itself low and high and read it back.
+// Every free pin must be able to drive itself low and high and read it back. Pins the pull test found
+// held from outside are not driven (that could be a short to a supply), and neither is BOOT: a press
+// during the test would short a high output to ground.
 static void testDrive() {
-  String bad;
+  String bad, skipped; int tested = 0;
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
+    if (held[i] || p == PIN_BOOT) { add(skipped, p); continue; }
+    tested++;
     pinMode(p, OUTPUT);
     digitalWrite(p, LOW); delay(1); int lo = digitalRead(p);
     digitalWrite(p, HIGH); delay(1); int hi = digitalRead(p);
     pinMode(p, INPUT);
     if (lo || !hi) add(bad, p);
   }
-  emit(bad.length() ? "FAIL" : "PASS", "drive", String("pins=") + NPINS + " cannot_drive=" + (bad.length() ? bad : "none"));
+  emit(bad.length() ? "FAIL" : "PASS", "drive", String("pins=") + tested + " skipped=" + (skipped.length() ? skipped : "none") +
+       " cannot_drive=" + (bad.length() ? bad : "none"));
 }
 
 static void testWifi() {
@@ -111,7 +121,7 @@ static void testBle() {
   int n = r ? r->getCount() : -1, best = -127;
   for (int i = 0; i < n; i++) best = max(best, r->getDevice(i).getRSSI());
   scan->clearResults();
-  BLEDevice::deinit(true);
+  BLEDevice::deinit(false);                        // true would release memory the stack needs for a rerun
   if (n <= 0) { emit("FAIL", "ble", String("devices=") + n); return; }
   emit("PASS", "ble", String("devices=") + n + " strongest_dbm=" + best + " scan_s=4");
 }

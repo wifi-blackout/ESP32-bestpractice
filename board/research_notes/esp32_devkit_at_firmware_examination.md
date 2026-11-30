@@ -11,7 +11,7 @@ One development board with a CP2102 bridge, attached to a Mac by USB. The owner 
 | USB | Silicon Labs CP2102, vendor `0x10C4`, product `0xEA60` | (m) |
 | eFuses | No flash encryption, no secure boot, coding scheme none, `ADC_VREF` 1128 mV, ROM BASIC console disabled | (m) |
 | LED | One red LED, on whenever the board is powered and unaffected by GPIO2 toggling: a power LED. There is no user LED, which agrees with GPIO2 following its internal pulls | (m), owner's observation |
-| Pins | 20 header GPIOs tested: 19 free, GPIO0 held high (BOOT pull-up); no bridges; all drive both ways | (m) |
+| Pins | 20 header GPIOs tested: 19 free, GPIO0 held high (BOOT pull-up); no bridges; all drive both ways (measured at the chip; the header solder joints were not probed) | (m) |
 | Radios | With the external antenna attached: Wi-Fi scans 20 to 21 networks, strongest −44 to −49 dBm; Bluetooth LE 34 devices | (m) |
 
 ## The firmware it arrived with

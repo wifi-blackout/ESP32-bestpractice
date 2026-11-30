@@ -44,11 +44,13 @@ static void emit(const char *verdict, const char *name, const String &detail, co
   row++;
 }
 
-// Die temperature, without the risk of a reset. The S2 driver waits for the
+// Die temperature, with less risk of a reset. The S2 driver waits for the
 // sensor's "ready" flag with no timeout and with interrupts off, so a sensor
 // that never answers ends in an interrupt-watchdog reset (seen once on this
 // board, not reproduced since). Here the flag is checked first, with a timeout,
-// and the driver is only called once the sensor has answered.
+// and the driver is only called once the sensor has answered. The driver's own
+// read that follows still has no timeout, so this catches a sensor that is dead
+// at that moment, not one that stops between the two reads.
 static void testTemp() {
   static temperature_sensor_handle_t h;
   if (!h) {
@@ -81,10 +83,10 @@ static void testChip() {
   esp_chip_info_t ci;
   esp_chip_info(&ci);
   uint32_t flash = ESP.getFlashChipSize();
-  emit("INFO", "chip", String("model=") + ESP.getChipModel() + " rev=" + ci.revision + " cores=" + ci.cores +
+  emit("INFO", "chip", String("model=") + ESP.getChipModel() + " rev=v" + (ci.revision / 100) + "." + (ci.revision % 100) + " cores=" + ci.cores +
        " cpu_mhz=" + getCpuFrequencyMhz() + " flash_mb=" + (flash >> 20) + " reset_reason=" + (int)esp_reset_reason() +
        " sdk=" + ESP.getSdkVersion(),
-       String(ESP.getChipModel()) + " r" + ci.revision + " " + (flash >> 20) + "MB rst" + (int)esp_reset_reason());
+       String(ESP.getChipModel()) + " v" + (ci.revision / 100) + "." + (ci.revision % 100) + " " + (flash >> 20) + "MB rst" + (int)esp_reset_reason());
 }
 
 static void testPsram() {
@@ -111,12 +113,19 @@ static void testI2C() {
   // Classify the two lines first: a line that cannot be pulled high makes every scan meaningless.
   int sclUp = level(I2C_SCL, INPUT_PULLUP), sclDn = level(I2C_SCL, INPUT_PULLDOWN);
   int sdaUp = level(I2C_SDA, INPUT_PULLUP), sdaDn = level(I2C_SDA, INPUT_PULLDOWN);
+  // Bus clear: nine clocks and a stop, because the ROM printed on SCL (UART0 TX) at reset and a
+  // device interrupted mid-byte holds SDA low until it is clocked out. Needs SCL to be free.
+  if (sclUp) {
+    pinMode(I2C_SDA, INPUT_PULLUP);
+    pinMode(I2C_SCL, OUTPUT_OPEN_DRAIN);
+    for (int i = 0; i < 9; i++) { digitalWrite(I2C_SCL, LOW); delayMicroseconds(5); digitalWrite(I2C_SCL, HIGH); delayMicroseconds(5); }
+    digitalWrite(I2C_SCL, LOW); delayMicroseconds(5);
+    pinMode(I2C_SDA, OUTPUT_OPEN_DRAIN); digitalWrite(I2C_SDA, LOW); delayMicroseconds(5);
+    digitalWrite(I2C_SCL, HIGH); delayMicroseconds(5); digitalWrite(I2C_SDA, HIGH); delayMicroseconds(5);
+    if (!sdaUp) { sdaUp = level(I2C_SDA, INPUT_PULLUP); sdaDn = level(I2C_SDA, INPUT_PULLDOWN); }
+  }
   String lines = String("scl_up=") + sclUp + " scl_down=" + sclDn + " sda_up=" + sdaUp + " sda_down=" + sdaDn;
   if (!sclUp || !sdaUp) { emit("FAIL", "i2c", lines + " line_held_low", "line held low"); return; }
-  // Bus clear: nine clocks and a stop, because the ROM printed on SCL (UART0 TX) at reset.
-  pinMode(I2C_SDA, INPUT_PULLUP);
-  pinMode(I2C_SCL, OUTPUT_OPEN_DRAIN);
-  for (int i = 0; i < 9; i++) { digitalWrite(I2C_SCL, LOW); delayMicroseconds(5); digitalWrite(I2C_SCL, HIGH); delayMicroseconds(5); }
   Wire.begin(I2C_SDA, I2C_SCL, 100000);
   String found; int n = 0;
   for (int a = 1; a < 127; a++) {
@@ -138,8 +147,9 @@ static void testSD() {
   uint32_t mb = (uint32_t)(SD.cardSize() >> 20);
   int entries = 0;
   File root = SD.open("/");                       // read only: the card is not written to
+  bool opened = root;                             // close() clears the object, so keep the answer
   if (root) { while (File f = root.openNextFile()) { entries++; f.close(); } root.close(); }
-  emit(root ? "PASS" : "FAIL", "sd", String("card=") + t + " size_mb=" + mb + " root_entries=" + entries,
+  emit(opened ? "PASS" : "FAIL", "sd", String("card=") + t + " size_mb=" + mb + " root_entries=" + entries,
        String(t) + " " + mb + "MB " + entries + " entries");
   SD.end();
 }

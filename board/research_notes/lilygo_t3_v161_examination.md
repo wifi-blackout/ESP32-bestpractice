@@ -9,7 +9,7 @@ One board marked `T3_V1.6.1 20210104` with a 915 MHz LoRa radio, attached to a M
 | Chip | ESP32-PICO-D4 revision v1.1, dual core, 40 MHz crystal, 4 MB flash in the package (manufacturer `0xC8`, device `0x4016`), no PSRAM | (m) |
 | USB | CH9102 bridge, vendor `0x1A86`, product `0x55D4` | (m) |
 | eFuses | Flash encryption and secure boot not enabled, coding scheme none, `ADC_VREF` 1100 mV, ROM BASIC console disabled, SPI pad overrides set as the PICO-D4 needs | (m) |
-| Radio | SX1276 (version register `0x12`): SCK 5, MISO 19, MOSI 27, CS 18, RST 23, DIO0 26, DIO1 33, DIO2 32 | (d), (m) for SPI, RST and DIO0 |
+| Radio | SX1276 (version register `0x12`): SCK 5, MISO 19, MOSI 27, CS 18, RST 23, DIO0 26, DIO1 33 (crystal build only; on this board GPIO33 is the TCXO enable and DIO1 is not connected), DIO2 32 | (d), (m) for SPI, RST and DIO0 |
 | Radio reference | **TCXO, enabled by GPIO33** | (m) |
 | Display | SSD1306 128 × 64 at `0x3C` on SDA 21, SCL 22, with pull-ups on the board | (d), (m) |
 | SD card | SPI: CS 13, MOSI 15, MISO 2, SCK 14 | (d) |
@@ -35,11 +35,11 @@ On three early runs of the self-test, each after a reset that interrupted firmwa
 
 ### 3. "4.3 V" on the battery pin means no battery
 
-With no battery connected the divider read 4.31 V, the charger's unloaded output (m). Firmware that maps voltage to percentage shows "100 %" or, as the firmware this board arrived with did, a full-scale voltage with 0 %. Treat anything above about 4.25 V as "no battery".
+With no battery connected the divider read 4.31 V, the charger's unloaded output (m). Firmware that maps voltage to percentage shows "100 %". On this board, treat a reading above about 4.25 V as most likely "no battery"; this rests on one reading, and no battery was connected to find where real readings stop (i).
 
 ### 4. Straps on the SD and radio buses
 
-SD data-out is on GPIO2 and SD data-in on GPIO15; radio clock is on GPIO5. All three are boot straps on the ESP32 (h). The vendor's note is "remove the SD card when uploading the sketch, otherwise it will not be downloaded" (d): a card driving GPIO2 at reset blocks download mode.
+SD data-out is on GPIO2 and SD data-in on GPIO15; radio clock is on GPIO5. All three are boot straps on the ESP32 (h). The vendor's note is "remove the SD card when uploading the sketch, otherwise it will not be downloaded" (d): a card that drives or loads GPIO2 at reset would block download mode (i; no card was tried).
 
 ### 5. Small things
 

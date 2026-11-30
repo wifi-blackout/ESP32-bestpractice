@@ -8,7 +8,7 @@ A small Arduino firmware (PlatformIO, arduino-esp32 3.3.x) for the LilyGO T-Dong
 |---|---|---|
 | display | Red, green, blue and white screens with the colour's name, then a one-pixel yellow frame and a backlight ramp | by eye |
 | chip | Model, revision, CPU frequency, flash size, reset reason | INFO |
-| temp | Die temperature. Checks the sensor's ready flag with a 200 ms timeout before calling the driver | PASS; FAIL with register values if the sensor does not answer |
+| temp | Die temperature. Checks the sensor's ready flag with a 200 ms timeout before calling the driver | PASS; FAIL with register values if the sensor does not answer. The driver's own read afterwards still has no timeout, so the check narrows the risk and does not remove it |
 | psram | Allocates the largest free PSRAM block and writes and reads two patterns over all of it | PASS/FAIL |
 | i2c | Reads both lines with the internal pull-up and pull-down, sends a bus clear, scans addresses 1 to 126 on SDA GPIO44, SCL GPIO43 | INFO; FAIL if a line is held low |
 | sd | Mounts a card over SPI (CS 10, MOSI 11, SCK 12, MISO 13), reports type, size and the number of root entries. Read only | PASS, or INFO with no card |

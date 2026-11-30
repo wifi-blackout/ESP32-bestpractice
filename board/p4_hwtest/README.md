@@ -2,13 +2,13 @@
 
 A small ESP-IDF firmware (built with PlatformIO, pioarduino platform 55.03.312, ESP-IDF 5.5.5) that checks an ESP32-P4 board from its own pins, with no fixture. Written for the Wireless-Tag WT9932P4-TINY; the pin table at the top of `src/main.c` is the only board-specific part.
 
-Status: both environments build. `p4_rev3` ran on one WT9932P4 TINY (revision v3.2) on 2026-11-27 and passed 7 of 7; `p4_rev1` has not run on hardware. The BOOT rerun was confirmed over 14 presses. A press during a run used to fail the GPIO35 check; it is now reported as INFO (that path has not been re-tested on hardware). The pin probe confirmed all 47 signal positions of the WT9932P4-TINY headers (J6 pins 1 to 26, J7 pins 1 to 8 and 10 to 23) against the table.
+Status: both environments build. `p4_rev3` ran on one WT9932P4 TINY (revision v3.2) on 2026-11-27 and passed 7 of 7; `p4_rev1` has not run on hardware. The BOOT rerun was confirmed over 14 presses. A press during a run used to fail the GPIO35 check; it is now reported as INFO (that path has not been re-tested on hardware). The pin probe confirmed all 47 signal positions of the WT9932P4-TINY headers (J6 pins 1 to 26, J7 pins 1 to 8, 10 to 13 and 15 to 23; J7 pins 9 and 14 are ground) against the table.
 
 ## What it checks
 
 | Test | Passes when |
 |---|---|
-| `chip` | reported only: revision, cores, IDF version, reset reason, base MAC |
+| `chip` | reported only: revision, cores, IDF version, reset reason, base MAC (remove that line before sharing a log) |
 | `flash` | size is 16 MB; JEDEC id is printed |
 | `psram_size`, `psram_rw` | 32 MB detected; every 1 MB block the heap gives is filled and read back |
 | `die_temp` | the internal sensor answers with 5 to 90 °C |

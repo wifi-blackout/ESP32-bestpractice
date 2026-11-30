@@ -35,7 +35,7 @@ The PDF has no text layer and several pages have overprinted or missing text (th
 - Which regulator feeds `VDD_MIPI_DPHY` on this board. Espressif's example uses on-chip channel 3 at 2.5 V (s); the manual is silent and the schematic unreadable.
 - Whether the card socket's supply pin really is `LDO_VO4`, as the J5 table says. If so the datasheet's 50 mA limit for `VDDO_4` (h, Table 2-12) applies to the card.
 - "IO43: output only if used as GPIO". Nothing in the datasheet's pin table marks GPIO43 as output-only. The self-test read GPIO43 high with the internal pull-up and low with the pull-down, so it works as an input (m).
-- The WS2812 on IO51, the I2C pair on IO7 and IO8 shared by both FPC connectors, and J3 taking priority over J4 for 5 V.
+- The I2C pair on IO7 and IO8 being shared by both FPC connectors (the pull-ups were measured, the routing to the connectors was not), and J3 taking priority over J4 for 5 V.
 - The 500 mA host supply on J4, and the 5 V at 1 A supply recommendation.
 - The link the manual gives for the IDF documentation points at v5.4.2. That release builds for pre-v3 silicon only (s), which says nothing certain about the chip on a board bought later.
 
@@ -69,10 +69,10 @@ Cable moved to J3 (silk "FUSB"), no buttons pressed.
 - Pull classification of 52 pins: nothing unexpected. GPIO7, GPIO8 and GPIO35 could not be pulled low by the internal pull-down, which fits external pull-ups on the I2C pair and the BOOT line. GPIO0, GPIO1, GPIO26 and GPIO27 followed the internal pulls.
 - Walking-zero bridge test: no pin followed another.
 - I2C scan on GPIO7/8: no devices, as expected with nothing attached.
-- BOOT button: 14 presses were each logged as a falling edge on GPIO35 and started a rerun, so the button is on GPIO35 and not on IO25 as the manual says. The owner watched the LED settle on green after passing runs.
+- BOOT button: 14 presses were each logged as a falling edge on GPIO35 and started a rerun, so the button is on GPIO35 and not on IO25 as the manual says. The owner watched the LED settle on green after passing runs, which with the factory firmware's pin table confirms the WS2812 on IO51.
 - 15 runs in one session: 14 passed, 1 failed with `gpio=35 at=BOOT state=held_low` and nothing else. That was the button pressed again while the pull test was reading GPIO35, a fault of the test and not of the board. The firmware now reports a low BOOT line during a run as INFO and keeps the FAIL lines of the last failed run across reruns. The changed build passed once after flashing; the ignored-press path itself has not been exercised.
 - Host-side trap (m, macOS, pyserial): opening the USB Serial/JTAG port with `dtr=False; rts=False` set beforehand **resets the chip** (uptime restarted, `reset_reason=11`, the USB peripheral reset); opening with the pyserial defaults, both asserted, does not (uptime continued across three opens). pyserial clears DTR before RTS, and DTR low with RTS high is the reset request. An earlier version of this note had it the wrong way round, and a probe run was lost to it. The reference manual's Table 56.3-2 gives the rule: RTS set with DTR clear resets the chip ([TRM reading](esp32_p4_trm_reading.md)).
-- Header positions (m): with the self-test's probe mode, a grounded jumper was touched to each signal position in order. J6 pins 1 to 26 and J7 pins 1 to 8 and 10 to 23 reported the GPIO numbers of the manual's tables, 47 of 47; the last thirteen read back from the board as `39,38,37,36,34,33,32,26,27,28,29,30,31`.
+- Header positions (m): with the self-test's probe mode, a grounded jumper was touched to each signal position in order. J6 pins 1 to 26 and J7 pins 1 to 8, 10 to 13 and 15 to 23 reported the GPIO numbers of the manual's tables, 47 of 47; the last thirteen read back from the board as `39,38,37,36,34,33,32,26,27,28,29,30,31`.
 
 ## Rows lost to the PDF's rendering
 

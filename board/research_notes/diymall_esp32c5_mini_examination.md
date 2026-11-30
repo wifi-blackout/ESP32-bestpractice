@@ -29,9 +29,9 @@ GPIO14 is USB D+ on this board. UART0 TX is GPIO11 and RX is GPIO12 (s, `uart_pi
 
 ### 3. The factory firmware is a Wi-Fi test sketch, not AT firmware
 
-The seller's page mentions AT commands. The image on the board (f) is an Arduino IDE build (arduino-esp32 3.3.7, generic "ESP32C5 Dev Module" settings, 4 MB), about 1.0 MB in the first app slot with NVS, the second slot and the file system blank. Its own strings are a "ready to test" banner and station, signal-strength and security-type labels: a scan-and-report check for the production line. It was built with USB console output off, so it prints on the UART0 pads, and the USB port stays silent. This is from strings only; the image was not disassembled and the UART pads were not watched.
+The seller's page mentions AT commands. The image on the board (f) is an Arduino IDE build (arduino-esp32 3.3.7, generic "ESP32C5 Dev Module" settings, 4 MB), about 1.0 MB in the first app slot with NVS, the second slot and the file system blank. Its own strings are a "ready to test" banner and station, signal-strength and security-type labels: a scan-and-report check for the production line. Its build settings have USB console output off, so it should print on the UART0 pads and leave the USB port silent (i). This is from strings only; the image was not disassembled and the UART pads were not watched.
 
-### 4. All three radios work on the on-board antenna (m)
+### 4. Wi-Fi and Bluetooth LE work on the on-board antenna; the 802.15.4 receiver runs (m)
 
 Scans with [`board/c5_bandscan`](../c5_bandscan/README.md), indoors, one location:
 
@@ -43,10 +43,10 @@ Scans with [`board/c5_bandscan`](../c5_bandscan/README.md), indoors, one locatio
 | 5 GHz U-NII-2C (ch 100 to 144) | 6 | −63 to −67 dBm | −63 to −68 dBm |
 | 5 GHz U-NII-3 (ch 149 to 177) | 9 | −42 to −43 dBm | −59 to −61 dBm |
 
-The two figures in a cell are two runs with nothing changed. The per-range means moved by up to 5 dB between them on 5 GHz, which sets the size of difference an antenna comparison must exceed. No network on channels 52 to 64 was in range, so that range is untested, not failed.
+The two figures in a cell are two runs with nothing changed. The per-range means moved by up to 5 dB between them on 5 GHz, so an antenna comparison has to show clearly more than that, over several runs. Two runs do not measure the spread, and the mean also moves when a different set of access points is heard. No network on channels 52 to 64 was in range, so that range is untested, not failed.
 
 - **Bluetooth LE.** 45 devices in three 5 s scans, strongest average −56 dBm, 15 at −70 dBm or better.
-- **IEEE 802.15.4.** Energy detection completed on all 16 channels with no timeouts; quiet channels about −95 to −103 dBm, peaks to −55 dBm on the channels that overlap Wi-Fi channels 1, 6 and 11. One frame was decoded in 16 s of listening, at −101 dBm. With no Zigbee or Thread network nearby, frame reception is not really shown. Nothing was transmitted.
+- **IEEE 802.15.4.** Energy detection completed on all 16 channels with no timeouts; quiet channels about −95 to −103 dBm, peaks to −55 dBm on the channels that overlap Wi-Fi channels 1, 6 and 11. One frame was decoded in 16 s of listening, at −101 dBm. With no Zigbee or Thread network nearby, frame reception is not really shown. No 802.15.4 frame was transmitted. (The Wi-Fi and Bluetooth LE scans are active ones, which send probe and scan requests.)
 
 ### 5. Arduino support for the C5 radios (s), (m)
 

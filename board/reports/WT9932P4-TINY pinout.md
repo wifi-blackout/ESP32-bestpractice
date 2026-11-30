@@ -15,7 +15,7 @@ Every pin of the Wireless-Tag WT9932P4-TINY, with what the maker's user manual s
 
 Status column: **wrong** means the manual contradicts Espressif's sources; **omitted** means the manual is silent about a function that matters when wiring; **ok** means the two agree; **open** means neither the sources nor the measurements settle it.
 
-**Limit that applies to every row.** Which GPIO sits at which header position comes from the manual's tables (d). The self-test in `board/p4_hwtest` showed that all 52 reachable GPIOs respond to their pulls and that none is bridged to another (m). A grounded jumper touched to each header position in turn then confirmed the GPIO number at every signal position, J6 pins 1 to 26 and J7 pins 1 to 8 and 10 to 23 (47 positions), all as the manual has them (m). The ground and supply pins cannot be checked this way. What this note corrects is the *function* of each GPIO, which is fixed by the chip, and the on-board wiring that the factory firmware and the measurements confirm.
+**Limit that applies to every row.** Which GPIO sits at which header position comes from the manual's tables (d). The self-test in `board/p4_hwtest` showed that none of the 52 reachable GPIOs is held low or bridged to another, and that 49 follow both internal pulls; GPIO7, GPIO8 and GPIO35 stay high against the pull-down, as their external pull-ups require (m). A grounded jumper touched to each header position in turn then confirmed the GPIO number at every signal position, J6 pins 1 to 26 and J7 pins 1 to 8, 10 to 13 and 15 to 23 (47 positions), all as the manual has them (m). The ground and supply pins cannot be checked this way. What this note corrects is the *function* of each GPIO, which is fixed by the chip, and the on-board wiring that the factory firmware and the measurements confirm.
 
 ## Corrections at a glance
 
@@ -39,8 +39,8 @@ Status column: **wrong** means the manual contradicts Espressif's sources; **omi
 |---|---|---|---|---|
 | GPIO0 | Not connected to a connector or header; `XTAL_32K_N` on the chip | not listed (CSI pin 4 is "Unused pin") | open | (h); follows its internal pulls (m) |
 | GPIO1 | CSI connector pin 5; `XTAL_32K_P` on the chip | "Camera battery reset" | open: probably camera reset or enable | (d), (i) |
-| GPIO7 | I2C SDA on both FPC connectors, externally pulled up | I2C SDA | ok | Held high against the internal pull-down (m); factory firmware uses SDA 7 (f) |
-| GPIO8 | I2C SCL on both FPC connectors, externally pulled up | I2C SCL | ok | (m), (f) |
+| GPIO7 | I2C SDA on both FPC connectors, externally pulled up | I2C SDA | ok | Held high against the internal pull-down (m); factory firmware uses SDA 7 (f); the routing to the two connectors is the manual's (d) |
+| GPIO8 | I2C SCL on both FPC connectors, externally pulled up | I2C SCL | ok | (m), (f); connector routing (d) |
 | GPIO24 | USB Serial/JTAG D−, connector J3 ("FUSB") | J3, with IO25 | ok | (h); enumerates as `303A:1001` (m) |
 | GPIO25 | USB Serial/JTAG D+, connector J3 | J3; also, wrongly, the BOOT button | wrong for BOOT | (h), (m) |
 | GPIO35 | BOOT button, boot-mode strap, externally pulled up | not mentioned in the peripheral table | wrong (manual says IO25) | (h), (m), (f) |
@@ -94,8 +94,8 @@ Status column: **wrong** means the manual contradicts Espressif's sources; **omi
 | 9 | GND | Ground | | ok |
 | 10 | GPIO39 | SD DATA0, `LDO_VO4` level | SDMMC slot 0 D0; `VDD_IO_5`; also card socket pin 7 | ok |
 | 11 | GPIO38 | UART0 RXD; strapping pin | UART0 RX; strap, floating at reset | ok |
-| 12 | GPIO37 | UART0 TXD; strapping pin | UART0 TX; strap, floating at reset | ok |
-| 13 | GPIO36 | General-purpose; strapping pin | Strap: must be high with GPIO35 low for download mode; low with GPIO35 low is invalid | ok, consequence omitted |
+| 12 | GPIO37 | UART0 TXD; strapping pin | UART0 TX; strap with no pull, then driven high as `UART0_TXD` from the release of reset | ok, consequence omitted |
+| 13 | GPIO36 | General-purpose; strapping pin | Strap: must be high with GPIO35 low for download mode; low with GPIO35 low is invalid except with GPIO37 low and GPIO38 high, which selects SPI Download Boot | ok, consequence omitted |
 | 14 | GND | Ground | | ok |
 | 15 | GPIO34 | General-purpose; strapping pin | Strap: JTAG signal source once an eFuse enables the choice; floating | ok |
 | 16 | GPIO33 | General-purpose | | ok |
@@ -164,8 +164,8 @@ The manual's garbled text names "DSI_CLKN", "DSI_DATAP1" and "DSI_CLKP" for the 
 
 ## Before wiring to a header
 
-- **GPIO39 to GPIO48 and J7 pin 24 are dead until firmware enables LDO channel 4**, and they run at whatever voltage it is set to. `esp_ldo_acquire_channel()` at 3300 mV made all ten pins respond (m).
-- **GPIO34, GPIO36, GPIO37 and GPIO38 are straps that float at reset.** Keep a strong low off GPIO36 (Practice 4 of the bring-up guide).
+- **GPIO39 to GPIO48 and J7 pin 24 are dead until firmware enables LDO channel 4**, and they run at whatever voltage it is set to. With `esp_ldo_acquire_channel()` at 3300 mV all ten pins responded (m). That the rail is channel 4 is the manual's statement (d), its voltage was not measured, and the pins were not tested with the channel off.
+- **GPIO34, GPIO36, GPIO37 and GPIO38 are straps with no pull at reset**, and GPIO37 becomes the UART0 TX output, driving high, as soon as reset is released. Keep a strong low off GPIO36 (Practice 4 of the bring-up guide).
 - **GPIO2 to GPIO5 are JTAG by default**, and the manual's names for three of them are wrong; wire an external probe from the table above.
 - **GPIO26 and GPIO27 are the full-speed USB pair** as well as header pins.
 - **ADC2 pins (GPIO49 to GPIO54) and ADC1 pins (GPIO16 to GPIO23)** are in the [ADC guide](ESP32%20ADC%20practices.md).
