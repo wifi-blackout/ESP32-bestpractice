@@ -88,11 +88,13 @@ static void testBridges() {
   String pairs; int n = 0;
   for (int i = 0; i < NPINS; i++) pinMode(PINS[i], INPUT_PULLUP);
   delay(5);
+  bool lowAtStart[NPINS];                           // a pin held low from outside follows nobody
+  for (int i = 0; i < NPINS; i++) lowAtStart[i] = !digitalRead(PINS[i]);
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
-    if (!digitalRead(p)) continue;
+    if (lowAtStart[i]) continue;
     pinMode(p, OUTPUT); digitalWrite(p, LOW); delay(2);
-    for (int j = 0; j < NPINS; j++) if (j != i && !digitalRead(PINS[j])) { pairs += String(n ? "," : "") + p + ">" + PINS[j]; n++; }
+    for (int j = 0; j < NPINS; j++) if (j != i && !lowAtStart[j] && !digitalRead(PINS[j])) { pairs += String(n ? "," : "") + p + ">" + PINS[j]; n++; }
     pinMode(p, INPUT_PULLUP); delay(1);
   }
   for (int i = 0; i < NPINS; i++) pinMode(PINS[i], INPUT);

@@ -46,13 +46,16 @@ static void testChip() {
 
 // Each pin against its own internal pull-up and pull-down. A free pin follows both.
 static void testPulls() {
-  String high, low, odd; int freeN = 0;
+  String high, low, odd; int freeN = 0; bool ledLow = false;
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
     if (skipPin(p)) { held[i] = true; continue; }
     int hi = level(p, INPUT_PULLUP), lo = level(p, INPUT_PULLDOWN);
     pinMode(p, INPUT);
     held[i] = !(hi && !lo);
+    // An LED and its resistor to ground hold the LED pin below the input threshold against the weak
+    // internal pull-up. That is a normal board, not a fault, and the pin is still safe to drive.
+    if (p == PIN_LED && !hi && !lo) { ledLow = true; held[i] = false; continue; }
     if (hi && !lo) freeN++;
     else if (hi && lo) add(high, p);
     else if (!hi && !lo) add(low, p);
@@ -60,10 +63,11 @@ static void testPulls() {
   }
   String raw;
   for (int p : INPUT_ONLY) { pinMode(p, INPUT); raw += String(" gpio") + p + "=" + digitalRead(p); }
-  // Held high is normal for GPIO0 (BOOT pull-up); held low on GPIO2 would be an LED to ground with a strong pull.
+  // Held high is normal for GPIO0 (BOOT pull-up).
   bool ok = !low.length() && !odd.length();
   emit(ok ? "PASS" : "FAIL", "pulls", String("free=") + freeN + " of=" + NPINS + " held_high=" + (high.length() ? high : "none") +
-       " held_low=" + (low.length() ? low : "none") + " odd=" + (odd.length() ? odd : "none") + " input_only_raw" + raw);
+       " held_low=" + (low.length() ? low : "none") + " odd=" + (odd.length() ? odd : "none") + " led_pin_gpio" + PIN_LED + "=" + (ledLow ? "held_low_as_an_led_would" : "free") +
+       " input_only_raw" + raw);
 }
 
 // Walking zero: every pin pulled up, one driven low at a time. Any other pin that follows is bridged to it.
@@ -71,12 +75,14 @@ static void testBridges() {
   String pairs; int n = 0;
   for (int i = 0; i < NPINS; i++) if (!skipPin(PINS[i])) pinMode(PINS[i], INPUT_PULLUP);
   delay(5);
+  bool lowAtStart[NPINS];
+  for (int i = 0; i < NPINS; i++) lowAtStart[i] = !skipPin(PINS[i]) && !digitalRead(PINS[i]);
   for (int i = 0; i < NPINS; i++) {
     int p = PINS[i];
-    if (skipPin(p) || !digitalRead(p)) continue;   // already low from outside: reported by the pull test
+    if (skipPin(p) || lowAtStart[i]) continue;   // already low from outside: reported by the pull test
     pinMode(p, OUTPUT); digitalWrite(p, LOW); delay(2);
     for (int j = 0; j < NPINS; j++) {
-      if (j == i || skipPin(PINS[j])) continue;
+      if (j == i || skipPin(PINS[j]) || lowAtStart[j]) continue;   // a pin held low from outside follows nobody
       if (!digitalRead(PINS[j])) { pairs += String(n ? "," : "") + p + ">" + PINS[j]; n++; }
     }
     pinMode(p, INPUT_PULLUP); delay(1);

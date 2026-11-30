@@ -2,6 +2,10 @@
 
 Notable changes to the guides, newest first. Each correction was checked against primary sources (pinned library or core source, vendor documentation) before it went in.
 
+## 2026-11-29: An ESP32 DevKitC-style board delivered with blank flash
+
+New `board/research_notes/esp32_devkitc_blank_flash_examination.md`: a CH340 board from a drone kit (ESP32-D0WDQ6 revision v1.1, 4 MB) that arrived boot-looping on `flash read err, 1000` because its flash was erased, not faulty. Reads through its bridge failed at 460800 baud every time and worked at 230400. `board/esp32_devkit_test` ran on it and two faults in the test showed: an LED on GPIO2 reads as held low against the internal pull-up and was failed, and a pin already low made the bridge step report every pin bridged to it. Both fixed (the bridge fix also in `board/s3_devkit_test`, built only). Result 5 of 5, with three reruns including Bluetooth, the first hardware run of the teardown fix from the review.
+
 ## 2026-11-29: Waveshare ESP32-H2-Zero examination and radio survey
 
 New `board/research_notes/waveshare_esp32_h2_zero_examination.md`: an ESP32-H2FH4S board (4 MB, native USB Serial/JTAG, no Wi-Fi) read through the ROM, its flash backed up and verified, and the factory image read: an ESP-IDF production test with Bluetooth host state left in NVS. The Bluetooth LE and IEEE 802.15.4 survey from the C5 work now builds for the H2 (`h2_radios` in `board/c5_bandscan`, board pins and line prefix as build flags) and ran twice: 33 and 34 Bluetooth LE devices with levels repeating within 1 dB, all 16 802.15.4 channels measured. The H2's energy-detect readings stop at about −90 dBm where the C5's reached −103 dBm, so the two are not comparable. The owner confirmed the LED on GPIO8 and BOOT on GPIO9. The header pins and 802.15.4 transmit were not tested.
