@@ -2,13 +2,15 @@
 // its headers. Original code.
 //
 // Output: lines "DKTEST/1 <PASS|FAIL|INFO> <name> key=value ..." at 115200 baud,
-// repeated every 10 s. BOOT (GPIO0) or the character 'r' reruns the tests.
+// repeated every 10 s. BOOT (GPIO0) or the character 'r' reruns the tests; 'v' switches a
+// twice-a-second voltage watch of the input-only pins on and off.
 // GPIO2 (the usual on-board LED) toggles every half second between runs.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <esp_chip_info.h>
+#include <esp_heap_caps.h>
 #include <esp_system.h>
 
 // Pins with pull resistors that reach a header on common boards. Left out: 1 and 3 (UART0, the
@@ -18,8 +20,9 @@ static const int NPINS = sizeof PINS / sizeof PINS[0];
 static const int INPUT_ONLY[] = {34, 35, 36, 39};   // no pulls, no output
 static const int PIN_BOOT = 0, PIN_LED = 2;
 static bool held[sizeof PINS / sizeof PINS[0]];   // set by the pull test: something outside holds the pin
-// GPIO16 and 17 are the in-package flash on PICO chips. (On WROVER modules they are the PSRAM: see the README.)
-static bool skipPin(int p) { return (p == 16 || p == 17) && strstr(ESP.getChipModel(), "PICO"); }
+// GPIO16 and 17 are the in-package flash on PICO chips and the PSRAM on WROVER modules. PSRAM is only
+// found by a build that looks for it (-DBOARD_HAS_PSRAM, environment devkit_psram): see the README.
+static bool skipPin(int p) { return (p == 16 || p == 17) && (strstr(ESP.getChipModel(), "PICO") || psramFound()); }
 
 static String report;
 static int nPass, nFail, runNo;
@@ -44,6 +47,22 @@ static void testChip() {
        " sdk=" + ESP.getSdkVersion());
 }
 
+// PSRAM, when the build looked for it and found it: the largest block that can be had, two patterns.
+static void testPsram() {
+  if (!psramFound()) { emit("INFO", "psram", "found=no"); return; }
+  size_t total = ESP.getPsramSize(), len = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) & ~3u;
+  uint32_t *p = (uint32_t *)heap_caps_malloc(len, MALLOC_CAP_SPIRAM);
+  if (!p) { emit("FAIL", "psram", String("size=") + total + " alloc=failed"); return; }
+  size_t words = len / 4, bad = 0;
+  uint32_t t0 = millis();
+  for (size_t i = 0; i < words; i++) p[i] = (uint32_t)i * 2654435761u ^ 0xA5A5A5A5u;
+  for (size_t i = 0; i < words; i++) if (p[i] != ((uint32_t)i * 2654435761u ^ 0xA5A5A5A5u)) bad++;
+  for (size_t i = 0; i < words; i++) p[i] = ~((uint32_t)i * 2654435761u);
+  for (size_t i = 0; i < words; i++) if (p[i] != ~((uint32_t)i * 2654435761u)) bad++;
+  heap_caps_free(p);
+  emit(bad ? "FAIL" : "PASS", "psram", String("size=") + total + " tested=" + len + " bad_words=" + bad + " ms=" + (millis() - t0));
+}
+
 // Each pin against its own internal pull-up and pull-down. A free pin follows both.
 static void testPulls() {
   String high, low, odd; int freeN = 0; bool ledLow = false;
@@ -62,7 +81,9 @@ static void testPulls() {
     else add(odd, p);
   }
   String raw;
-  for (int p : INPUT_ONLY) { pinMode(p, INPUT); raw += String(" gpio") + p + "=" + digitalRead(p); }
+  // The input-only pins have no pulls, so only their level and voltage can be reported. A battery
+  // divider, where a board has one, is usually on one of them.
+  for (int p : INPUT_ONLY) { pinMode(p, INPUT); raw += String(" gpio") + p + "=" + digitalRead(p) + "/" + analogReadMilliVolts(p) + "mV"; }
   // Held high is normal for GPIO0 (BOOT pull-up).
   bool ok = !low.length() && !odd.length();
   emit(ok ? "PASS" : "FAIL", "pulls", String("free=") + freeN + " of=" + NPINS + " held_high=" + (high.length() ? high : "none") +
@@ -136,6 +157,7 @@ static void runTests() {
   runNo++; nPass = nFail = 0; report = "";
   emit("INFO", "run", String("n=") + runNo + " boot_presses=" + bootPresses + " uptime_ms=" + millis());
   testChip();
+  testPsram();
   testPulls();
   testBridges();
   testDrive();
@@ -153,14 +175,22 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t lastReport, lastLed; static bool led, wasDown;
+  static uint32_t lastReport, lastLed, lastAdc; static bool led, wasDown, adcWatch;
   uint32_t now = millis();
   if (now - lastLed >= 500) { lastLed = now; led = !led; digitalWrite(PIN_LED, led); }
   bool rerun = false;
-  while (Serial.available()) if (Serial.read() == 'r') rerun = true;
+  while (Serial.available()) { int c = Serial.read(); if (c == 'r') rerun = true; if (c == 'v') adcWatch = !adcWatch; }
+  // 'v' switches a voltage watch on and off: the four input-only pins twice a second, for finding and
+  // following a battery divider while a switch is moved or a cell is taken out.
+  if (adcWatch && now - lastAdc >= 500) {
+    lastAdc = now;
+    String l = String("DKTEST/1 INFO adc ms=") + now;
+    for (int p : INPUT_ONLY) l += String(" gpio") + p + "=" + analogReadMilliVolts(p) + "mV";
+    Serial.println(l);
+  }
   bool down = digitalRead(PIN_BOOT) == LOW;
   if (down && !wasDown) { bootPresses++; delay(30); while (digitalRead(PIN_BOOT) == LOW) delay(10); rerun = true; }
   wasDown = down;
   if (rerun) { runTests(); lastReport = millis(); }
-  if (now - lastReport >= 10000) { lastReport = now; Serial.print(report); }
+  if (!adcWatch && now - lastReport >= 10000) { lastReport = now; Serial.print(report); }
 }
