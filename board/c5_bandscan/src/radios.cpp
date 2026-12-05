@@ -1,6 +1,7 @@
 // Bluetooth LE scan and IEEE 802.15.4 channel survey for an ESP32-C5 board, and for other chips with
 // both radios (ESP32-H2, ESP32-C6) through the build flags below. On the C5 both radios share the
-// 2.4 GHz antenna with WiFi, which stays off here.
+// 2.4 GHz antenna with WiFi, which stays off here. A build with RADIO_WIFI (for a chip whose WiFi is
+// 2.4 GHz only, such as the C6) adds a WiFi scan before the other two, so one run covers all three.
 //
 // Output lines start with RADIO_TAG ("C5RADIO/1" unless the build sets another). The finished report is repeated every 10 s so the host need
 // not be listening. Press BOOT to run again.
@@ -8,6 +9,9 @@
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <esp_ieee802154.h>
+#ifdef RADIO_WIFI
+#include <WiFi.h>
+#endif
 
 // Board settings, overridable from platformio.ini. The defaults are the DIYMall ESP32-C5 mini.
 #ifndef RADIO_TAG
@@ -121,6 +125,49 @@ static void ble_scan()
   BLEDevice::deinit(false);   // true would release memory the stack needs for the next run
 }
 
+// ---------------------------------------------------------------- WiFi (2.4 GHz), only with RADIO_WIFI
+#ifdef RADIO_WIFI
+static const int WIFI_PASSES = 3;
+static void wifi_scan()
+{
+  s_ndev = 0;                                       // the table is reused; the Bluetooth scan clears it again
+  int dropped = 0, failed = 0;
+  WiFi.mode(WIFI_STA);
+  for (int p = 0; p < WIFI_PASSES; p++) {
+    int n = WiFi.scanNetworks(false, true, false, 200);   // hidden networks too, 200 ms per channel
+    if (n < 0) failed++;
+    for (int i = 0; i < n; i++) {
+      const uint8_t *a = WiFi.BSSID(i);
+      if (!a) continue;
+      int rssi = WiFi.RSSI(i), k;
+      for (k = 0; k < s_ndev; k++) if (!memcmp(s_dev[k].addr, a, 6)) break;
+      if (k == s_ndev) {
+        if (s_ndev >= MAX_DEV) { dropped++; continue; }
+        memcpy(s_dev[k].addr, a, 6);
+        s_dev[k].seen = 0; s_dev[k].sum = 0; s_dev[k].best = -200; s_dev[k].named = false;
+        s_ndev++;
+      }
+      s_dev[k].seen++;
+      s_dev[k].sum += rssi;
+      if (rssi > s_dev[k].best) s_dev[k].best = rssi;
+    }
+    Serial.printf(RADIO_TAG " PASS wifi n=%d found=%d\n", p + 1, n);
+    WiFi.scanDelete();
+  }
+  WiFi.mode(WIFI_OFF);
+  int top = -200, strong = 0; long tot = 0;
+  for (int k = 0; k < s_ndev; k++) {
+    int avg = s_dev[k].sum / s_dev[k].seen;
+    tot += avg;
+    if (avg > top) top = avg;
+    if (avg >= -70) strong++;
+  }
+  if (s_ndev) line(RADIO_TAG " WIFI aps=%d strongest_avg=%d mean_avg=%ld at_or_above_-70dBm=%d dropped=%d failed_scans=%d passes=%d",
+                   s_ndev, top, tot / s_ndev, strong, dropped, failed, WIFI_PASSES);
+  else         line(RADIO_TAG " WIFI aps=0 failed_scans=%d passes=%d", failed, WIFI_PASSES);
+}
+#endif
+
 // ---------------------------------------------------------------- IEEE 802.15.4
 static void ieee_survey()
 {
@@ -166,6 +213,9 @@ static void run()
   s_report = "";
   led(true);
   line(RADIO_TAG " INFO chip=%s rev=v%d.%d", ESP.getChipModel(), ESP.getChipRevision() / 100, ESP.getChipRevision() % 100);
+#ifdef RADIO_WIFI
+  wifi_scan();
+#endif
   ble_scan();
   ieee_survey();
   line(RADIO_TAG " DONE");
