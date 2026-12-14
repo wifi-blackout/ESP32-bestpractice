@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'">
+<title>ESP Flasher &amp; Console</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<header>
+  <h1>ESP Flasher &amp; Console</h1>
+  <span id="portState" class="pill">no port</span>
+  <button id="choosePort" class="primary">Choose port</button>
+  <nav id="tabs" role="tablist">
+    <button role="tab" id="tabbtn-console" data-tab="console" aria-controls="tab-console" aria-selected="true">Console</button>
+    <button role="tab" id="tabbtn-flash" data-tab="flash" aria-controls="tab-flash">Flash</button>
+    <button role="tab" id="tabbtn-device" data-tab="device" aria-controls="tab-device">Device</button>
+    <button role="tab" id="tabbtn-wifi" data-tab="wifi" aria-controls="tab-wifi">Wi-Fi</button>
+    <button role="tab" id="tabbtn-help" data-tab="help" aria-controls="tab-help">Help</button>
+  </nav>
+</header>
+<div id="banner" class="banner" hidden></div>
+
+<main>
+<section id="tab-console" class="tab" role="tabpanel" aria-labelledby="tabbtn-console">
+  <div class="toolbar">
+    <button id="conToggle" disabled>Connect</button>
+    <label>Baud <input id="baud" list="baudList" inputmode="numeric" size="8" value="115200"></label>
+    <datalist id="baudList">
+      <option value="9600"><option value="19200"><option value="38400"><option value="57600"><option value="74880">
+      <option value="115200"><option value="230400"><option value="460800"><option value="921600"><option value="1000000">
+      <option value="1500000"><option value="2000000">
+    </datalist>
+    <span class="sep"></span>
+    <button id="btnReset" disabled title="Pulse EN through RTS: restart the firmware">Reset</button>
+    <button id="btnBoot" disabled title="Reset into the ROM bootloader">Bootloader</button>
+    <label title="Data Terminal Ready (drives GPIO0 low on the usual auto-reset circuit)"><input type="checkbox" id="sigDtr" disabled> DTR</label>
+    <label title="Request To Send (holds EN low on the usual auto-reset circuit)"><input type="checkbox" id="sigRts" disabled> RTS</label>
+    <span class="sep"></span>
+    <button id="btnPause" title="Freeze the view; capture continues">Pause</button>
+    <button id="btnClear">Clear</button>
+    <span class="sep"></span>
+    <input id="filter" type="search" placeholder="Filter: text or /regex/" size="18">
+    <label><input type="checkbox" id="onlyErr"> Errors only</label>
+    <span class="sep"></span>
+    <label><input type="checkbox" id="optTs"> Time</label>
+    <label title="Show incoming bytes as a hex dump"><input type="checkbox" id="optHex"> Hex</label>
+    <label title="Plot lines that contain only numbers or label:number pairs"><input type="checkbox" id="optPlot"> Plot</label>
+    <span class="sep"></span>
+    <button id="saveTxt">Save .txt</button>
+    <button id="saveCsv">Save .csv</button>
+    <span class="sep"></span>
+    <button id="elfPick" title="Pick the firmware.elf of the running build to decode crashes">Load ELF</button>
+    <input type="file" id="elfFile" accept=".elf" hidden>
+    <button id="elfDecode" disabled>Decode crash</button>
+    <span id="elfName" class="dim"></span>
+    <span class="grow"></span>
+    <span id="conStats" class="dim"></span>
+  </div>
+  <div id="hint" class="hint" hidden></div>
+  <div id="plotWrap" hidden>
+    <canvas id="plot" height="220"></canvas>
+    <div class="toolbar thin">
+      <span id="plotLegend" class="legend"></span><span class="grow"></span>
+      <label>Points <select id="plotPoints"><option>500</option><option selected>2000</option><option>10000</option></select></label>
+      <button id="plotClear">Clear plot</button>
+      <button id="plotCsv">Save plot .csv</button>
+    </div>
+  </div>
+  <div id="log" class="log" tabindex="0" aria-label="Serial output"></div>
+  <button id="jump" class="jump" hidden></button>
+  <form id="sendForm" class="toolbar" autocomplete="off">
+    <input id="sendText" class="grow mono" placeholder="Type and press Enter to send" autocomplete="off" disabled>
+    <label>Ending <select id="ending"><option value="crlf">CR LF</option><option value="lf">LF</option><option value="cr">CR</option><option value="none">none</option></select></label>
+    <label title="Interpret the text as hex bytes, e.g. 1b 5b 41"><input type="checkbox" id="sendHex"> Hex</label>
+    <label title="Show what you send in the log"><input type="checkbox" id="echo" checked> Echo</label>
+    <button id="sendBtn" class="primary" disabled>Send</button>
+    <button type="button" id="sendCtrlC" disabled title="Send Ctrl-C (0x03)">^C</button>
+  </form>
+</section>
+
+<section id="tab-flash" class="tab" role="tabpanel" aria-labelledby="tabbtn-flash" hidden>
+  <div class="cols">
+  <div class="col">
+    <div class="card">
+      <h2>1 · Bootloader session</h2>
+      <div class="toolbar wrap">
+        <button id="blEnter" class="primary" disabled>Enter bootloader</button>
+        <label>Entry <select id="blMode"><option value="default_reset">auto-reset</option><option value="no_reset">already in bootloader</option></select></label>
+        <label>Speed <select id="blBaud"><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></label>
+        <button id="blTouch" disabled title="For native-USB boards running Arduino/TinyUSB firmware: reboot into the ROM bootloader. The port changes, so you choose it again.">1200-baud touch</button>
+        <button id="blLeave" disabled>Reset to firmware</button>
+      </div>
+      <p class="dim small">If auto-reset fails: hold BOOT, tap RESET, release BOOT, choose “already in bootloader”, try again.</p>
+      <dl id="devInfo" class="info"></dl>
+    </div>
+    <div class="card">
+      <h2>Backup &amp; erase</h2>
+      <div class="toolbar wrap">
+        <button id="bkFull" disabled>Back up full flash</button>
+        <button id="erAll" class="danger" disabled>Erase entire flash…</button>
+      </div>
+      <div class="toolbar wrap">
+        <label>Offset <input id="erOff" class="mono" size="9" placeholder="0x9000"></label>
+        <label>Size <input id="erSize" class="mono" size="9" placeholder="0x5000"></label>
+        <button id="erRegion" class="danger" disabled>Erase region…</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Catalog <span class="dim small">(optional)</span></h2>
+      <div class="toolbar wrap">
+        <button id="catPick">Open catalog folder…</button>
+        <input type="file" id="catDir" webkitdirectory hidden>
+        <span id="catName" class="dim"></span>
+      </div>
+      <div class="toolbar wrap" id="catSel" hidden>
+        <label>Board <select id="catBoard"></select></label>
+        <label>Firmware <select id="catFw"></select></label>
+        <button id="catLoad">Load files</button>
+      </div>
+      <p id="catNotes" class="small"></p>
+      <ul id="catErrors" class="issues"></ul>
+    </div>
+  </div>
+  <div class="col wide">
+    <div class="card" id="dropZone">
+      <h2>2 · Files to write</h2>
+      <table class="grid" id="rowsTable">
+        <thead><tr><th>File</th><th>Offset</th><th>Contents</th><th>Result</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="toolbar wrap">
+        <button id="addFiles">Add files…</button>
+        <input type="file" id="filePick" multiple hidden>
+        <span class="dim small">or drop .bin files here</span>
+        <span class="grow"></span>
+        <button id="clearRows">Remove all</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>3 · Check &amp; write</h2>
+      <ul id="issues" class="issues"></ul>
+      <div class="toolbar wrap">
+        <label><input type="checkbox" id="optBackup" checked> Back up full flash first</label>
+        <label><input type="checkbox" id="optErase"> Erase entire flash first</label>
+        <label><input type="checkbox" id="optAutoReset" checked> Reset to firmware when done</label>
+        <label title="Rewrite the flash-size field in the bootloader header to match the detected chip">Header flash size <select id="optFlashSize"><option value="keep">keep</option><option value="detect">set to detected</option></select></label>
+      </div>
+      <div class="toolbar wrap">
+        <label id="overrideWrap" hidden class="warnText"><input type="checkbox" id="override"> I have read the blocking issues above and want to write anyway</label>
+        <span class="grow"></span>
+        <button id="writeBtn" class="primary big" disabled>Write</button>
+      </div>
+      <progress id="prog" value="0" max="1" hidden></progress>
+      <div id="progText" class="dim small"></div>
+    </div>
+    <div class="card">
+      <h2>Log</h2>
+      <pre id="flashLog" class="minilog"></pre>
+    </div>
+  </div>
+  </div>
+</section>
+
+<section id="tab-device" class="tab" role="tabpanel" aria-labelledby="tabbtn-device" hidden>
+  <div class="card">
+    <h2>Partitions</h2>
+    <div class="toolbar wrap">
+      <button id="ptRead" disabled>Read partition table</button>
+      <label>Table offset <input id="ptOff" class="mono" size="8" value="0x8000"></label>
+      <span id="ptNote" class="dim">Needs a bootloader session (Flash tab).</span>
+    </div>
+    <table class="grid">
+      <thead><tr><th>Name</th><th>Type</th><th>Subtype</th><th>Offset</th><th>Size</th><th>Flags</th><th>Actions</th></tr></thead>
+      <tbody id="ptRows"></tbody>
+    </table>
+    <ul id="ptWarn" class="issues"></ul>
+  </div>
+  <div class="card" id="panel" hidden>
+    <h2 id="panelTitle"></h2>
+    <div id="panelBody"></div>
+  </div>
+</section>
+
+<section id="tab-wifi" class="tab" role="tabpanel" aria-labelledby="tabbtn-wifi" hidden>
+  <div class="card narrow">
+    <h2>Wi-Fi provisioning (Improv)</h2>
+    <p class="small dim">Works with firmware that implements Improv over serial (ESPHome, WLED, Tasmota and others). The console must be connected at the firmware's baud rate.</p>
+    <div class="toolbar wrap">
+      <button id="ivCheck" disabled>Check device</button>
+      <button id="ivScan" disabled>Scan networks</button>
+    </div>
+    <dl id="ivInfo" class="info"></dl>
+    <div class="toolbar wrap">
+      <label>Network <input id="ivSsid" list="ivNets" size="24" maxlength="32"></label>
+      <datalist id="ivNets"></datalist>
+      <label>Password <input id="ivPass" type="password" size="24" maxlength="64" autocomplete="off"></label>
+      <button id="ivSend" class="primary" disabled>Send to device</button>
+    </div>
+    <p id="ivStatus" class="small"></p>
+  </div>
+</section>
+
+<section id="tab-help" class="tab" role="tabpanel" aria-labelledby="tabbtn-help" hidden>
+  <div class="card narrow prose">
+    <h2>How to use</h2>
+    <p><b>Console.</b> Choose port, Connect. The log keeps the last 200,000 lines in memory and shows the newest 5,000 that match the filter; Save writes everything. Scrolling up, or Pause, freezes the view without losing data. <i>Reset</i> restarts the firmware; <i>Bootloader</i> resets into the ROM loader.</p>
+    <p><b>Crash decoding.</b> Load the <code>firmware.elf</code> of the build that is running. When a crash appears, its addresses are resolved to function, file and line underneath it.</p>
+    <p><b>Flash.</b> Enter bootloader, add files, give each an offset, read the checks, Write. Every part is verified against the chip's own MD5 of what it stored; a failure stops the run. The tool refuses images built for another chip, a bootloader at the wrong offset and overlapping files unless you override.</p>
+    <p><b>Device.</b> With a bootloader session open: read the partition table, back up partitions, browse LittleFS / SPIFFS / FAT partitions (read-only), view and edit NVS, and read application details.</p>
+    <p><b>Native-USB boards</b> (ESP32-S2/S3/C3/C6 on their own USB) can change port when they reset. If the port is lost, choose it again.</p>
+    <p><b>Catalog.</b> A folder holding <code>catalog.json</code> and the binaries it names turns the Flash tab into a board-and-firmware menu. Every file needs a SHA-256 in the catalog and is checked against it.</p>
+    <p><b>Privacy.</b> Opened from disk, this page makes no network requests and stores only your settings and send history, in this browser. When it is served over HTTP(S) it loads an optional <code>catalog.json</code>, and the firmware files that catalog names, from the same folder.</p>
+    <p class="dim small" id="about"></p>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgTitle" aria-describedby="dlgText">
+  <form method="dialog">
+    <h2 id="dlgTitle"></h2>
+    <p id="dlgText"></p>
+    <label id="dlgTypeWrap" hidden>Type <b id="dlgWord"></b> to confirm <input id="dlgInput" class="mono" autocomplete="off"></label>
+    <div class="toolbar right">
+      <button value="cancel">Cancel</button>
+      <button id="dlgOk" value="ok" class="danger">Continue</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+<script type="module">
+/*__JS__*/
+</script>
+<!-- licences of the bundled third-party code; not executed -->
+<script type="text/plain" id="licenses">
+/*__LICENSES__*/
+</script>
+</body>
+</html>

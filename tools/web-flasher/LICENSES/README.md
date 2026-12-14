@@ -1,0 +1,13 @@
+# Licences of the code bundled into `web-flasher.html`
+
+`web-flasher.html` is built from `src/` (this repository's MIT licence) and one file of one package, `esptool-js/bundle.js`, which Espressif publishes with pako, atob-lite and the flasher stubs already inlined. Their licence texts are in this folder and are also embedded at the end of the built file, in the element with id `licenses`, so the page carries them when it is passed on by itself.
+
+| Package | Version | Licence | Text |
+|---|---|---|---|
+| [espressif/esptool-js](https://github.com/espressif/esptool-js) | 0.7.1 | Apache-2.0, Copyright Espressif Systems (Shanghai) CO LTD. Used unmodified | `esptool-js-Apache-2.0.txt` |
+| Flasher stub binaries inside esptool-js (`lib/targets/stub_flasher/*.json`) | as shipped in 0.7.1 | Apache-2.0 or MIT. The README beside them at the [v0.7.1 tag](https://github.com/espressif/esptool-js/tree/v0.7.1/src/targets/stub_flasher) says they were copied from [esp-flasher-stub v1.2.2](https://github.com/espressif/esp-flasher-stub/releases/tag/v1.2.2), where the sources are. The npm package leaves that README and both licence files out. Checked on 2026-12-14: all 14 JSON files in the package are equal to those at the tag and to the 14 assets of the esp-flasher-stub v1.2.2 release, and all 14 are present verbatim in the built page. esp-flasher-stub and its esp-stub-lib submodule are Apache-2.0 or MIT throughout (their licence files say 2025, esptool-js's copies 2026). Versions of esptool-js up to 0.6.1 shipped the older GPL-2.0-or-later stubs; 0.7.0 replaced them | `flasher-stubs-LICENSE-MIT.txt` (the MIT option, as copied into esptool-js), `esptool-js-Apache-2.0.txt` (the same Apache-2.0 text) |
+| miniz 2.1.0, compiled into the ESP8266 stub only (the other chips use the inflate routine in their ROM) | as in esp-stub-lib at `d61983f` | MIT, Copyright RAD Game Tools and Valve Software, Rich Geldreich and Tenacious Software LLC. Espressif states this only in the source file's header; neither stub repository nor esptool-js mentions it elsewhere. Found by reading the stub's build files, not by disassembling the binary. The source file names a further copyright holder (Martin Raiber, 2016) on its ZIP-archive section only; that section is compiled out there (`MINIZ_NO_ARCHIVE_APIS` in `miniz.h`), so the line is not carried | `miniz-LICENSE.txt` |
+| [nodeca/pako](https://github.com/nodeca/pako) | 2.1.0 | MIT and Zlib | `pako-LICENSE.txt`: pako's own LICENSE file (MIT), followed by the zlib notice from its source headers |
+| [hughsk/atob-lite](https://github.com/hughsk/atob-lite) | 2.0.0 | MIT | `atob-lite-LICENSE.md` |
+
+The NVS fixtures under `test/fixtures/nvs/` are covered in the repository's `THIRD_PARTY_NOTICES.md`.

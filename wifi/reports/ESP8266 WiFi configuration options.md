@@ -1,6 +1,6 @@
 # ESP8266 WiFi configuration options: what three firmwares chose, and what the core actually does
 
-This note is the ESP8266 companion to the [ESP32 WiFi guide](ESP32%20WiFi%20best%20practices.md). It analyses the station-side options an ESP8266 Arduino sketch can set, what each one does in the pinned core, and how three real firmwares for the same hardware (the GeekMagic SmallTV Ultra, an ESP-12 module with a 240x240 panel and no USB serial) chose them: a private field project (a meeting-countdown firmware, called "the ESP8266 firmware" below), the vendor's stock firmware (recovered by disassembling the shipped binary), and the OpenGeekMagic community firmware. A private ESP32 field project built on the ESP32 guide ("the ESP32 project") is the contrast case. The one field event in this note is a first flash that stranded a device because the compiled SSID was not in range and the sketch had no fallback; the reference implementation at the end is the fix.
+This note is the ESP8266 companion to the [ESP32 WiFi guide](ESP32%20WiFi%20best%20practices.md). It analyses the station-side options an ESP8266 Arduino sketch can set, what each one does in the pinned core, and how three real firmwares for the same hardware (the GeekMagic SmallTV Ultra, an ESP-12 module with a 240x240 panel and no USB serial) chose them: a private field project (a meeting-countdown firmware, called "the ESP8266 firmware" below), the vendor's stock firmware (recovered by disassembling the shipped binary), and the OpenGeekMagic community firmware. A private ESP32 field project built on the ESP32 guide ("the ESP32 project") is the contrast case. A third private project, a sensor logger on a D1 Mini, supplies one case: services that never started because the network came up late. The main field event in this note is a first flash that stranded a device because the compiled SSID was not in range and the sketch had no fallback; the reference implementation at the end is the fix.
 
 The short version: on core 3.1.2 the dangerous defaults of the 2.x era are gone (`persistent` is now false, WiFi is off until the sketch asks for it), but the SDK still leaves modem sleep on, `WiFi.begin()` still silently accepts any SSID string, and nothing in the core will ever fall back to the credentials already stored in flash or open an access point for you. A device without USB must do those three things itself.
 
@@ -10,9 +10,9 @@ Every non-obvious claim carries a tag:
 
 - **(b) core does.** Verified by reading the ESP8266 Arduino core source at version **3.1.2** (`ARDUINO_ESP8266_GIT_VER 0x210897ef`, `cores/esp8266/core_version.h`), as installed by PlatformIO `framework-arduinoespressif8266 3.30102.0` with platform `espressif8266 4.2.1`. The default SDK for that core is `NONOSDK22x_190703` (`platform.txt:52`). Line numbers refer to `libraries/ESP8266WiFi/src/` unless stated.
 - **(r) reverse-engineered.** Read from the vendor's stock firmware for the SmallTV Ultra, `FW-Smalltv-Ultra-V9.0.50.bin` (MD5 `a5fe50093ada3c2637225bbf306a62c3`, published 2026-04 on the vendor's GitHub), by string extraction and Xtensa disassembly. Strings show what the firmware contains, not necessarily what it calls at runtime, and the note says which.
-- **(p) project source.** Read from the two private field projects' sources, or from OpenGeekMagic (`config.h`, `OpenGeekMagic.ino`).
+- **(p) project source.** Read from the three private field projects' sources, or from OpenGeekMagic (`config.h`, `OpenGeekMagic.ino`).
 - **(h) hardware or vendor documentation.** Espressif's ESP8266 datasheet and NONOS SDK API guide.
-- **(f) field.** The one first-flash incident described below. Nothing else in this note is hardware-tested; the reference sketch compiles but has not run on a board.
+- **(f) field.** The one first-flash incident described below, and the deployment of one fix on the sensor logger. Nothing else in this note is hardware-tested; the reference sketch compiles but has not run on a board.
 
 Claims marked **unverified** are leads, not facts.
 
@@ -91,6 +91,14 @@ Claims marked **unverified** are leads, not facts.
 ### `WiFi.disconnect()` erases credentials by default
 
 **(b)** `disconnect(bool wifioff = false, bool eraseCredentials = true)` (`ESP8266WiFiSTA.h:52-53`) blanks the SSID and password in the station config before disconnecting (`ESP8266WiFiSTA.cpp:360-390`). With `persistent(true)` that write goes to flash and destroys the saved credentials a stored-credentials fallback depends on; with `persistent(false)` it clears the current config only. To drop a connection and keep the credentials, call `WiFi.disconnect(false, false)`.
+
+### Services that need the network: start them on the first connection, not in `setup()`
+
+**(p)** A third ESP8266 field project, a mains-powered sensor logger on a D1 Mini with compiled-in credentials, waited up to 30 s in `setup()` for the connection and then ran `if (WiFi.status() != WL_CONNECTED) return;` at the top of its SNTP and ArduinoOTA setup functions. When the access point was not up within those 30 s (a power cut the router recovers from more slowly than the ESP8266 does), the SDK's reconnect policy joined the network later, the web server answered, and everything else stayed off until someone power-cycled the board: no OTA, no mDNS name, and every record stamped with epoch 0.
+
+**(i)** The connection attempt in `setup()` is not the only moment the network can arrive. Anything that needs it belongs behind a "first time online" check in `loop()`, as the reference implementation below does for ArduinoOTA. **(b)** `configTime()` only stores the servers and calls `sntp_init()` (`cores/esp8266/time.cpp:232-241`), with no check that the station is connected; whether lwIP's SNTP then recovers by itself when the network arrives later was **not tested** for this note, so the safe form is the same first-connection check.
+
+**(f)** The fix, a once-a-second check in `loop()` that starts SNTP, ArduinoOTA and mDNS on the first `WL_CONNECTED`, was deployed to that device. It has not yet been exercised by a boot without the network.
 
 ## The three firmwares, side by side
 
@@ -263,6 +271,7 @@ Notes on the choices:
 - No `WiFi.disconnect()` without `(false, false)` anywhere a stored-credentials fallback matters. **(b)**
 - A stock firmware image kept locally with its published checksum, so the device can be returned to the vendor's firmware through the same updater if the sketch misbehaves. **(f)**
 - A first flash done with a build whose only job is to join WiFi and serve OTA; application code starts after a delay, so a crashing app never blocks the updater. **(p)**
+- Every network-dependent service (SNTP, ArduinoOTA, mDNS, MQTT) started from `loop()` on the first connection, not from `setup()` behind a one-time status check. **(p)**
 
 ## Common mistakes to avoid
 
@@ -277,6 +286,7 @@ Notes on the choices:
 - Stepping into a recovery access point whenever the network is lost, instead of only when it has never been joined since boot. **(p)**
 - Default OTA passwords (`12345678`, the example value), and an OTA hostname equal to the password. **(p)**
 - Calling `WiFi.mode()` from an event callback and assuming the mode has changed when it returns. **(b)**
+- `if (WiFi.status() != WL_CONNECTED) return;` at the top of a service's setup function called once from `setup()`: a slow router leaves the service off until the next power cycle. **(p)**
 
 ## Sources
 
