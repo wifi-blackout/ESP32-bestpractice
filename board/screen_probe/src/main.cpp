@@ -887,8 +887,10 @@ void loop() {
     }
   }
   if (shrinkTour && haveOled() && millis() - lastChange > 4000) {
-    // step A overshoots by 5 at each end; the first letter whose two edges both show is the
-    // largest frame the glass can display on that axis. F is the kept frame.
+    // Step A overshoots by 5 at each end; the first letter whose two edges both show is the
+    // largest frame the glass can display on that axis. F is the kept frame. On the height
+    // tour an end of the kept frame that already lies on the first or last row of memory stays
+    // there (every preset has one: the row scanned as COM0), and only the other end overshoots.
     uint8_t k = shrinkK;
     geo = shrinkBase;
     if (shrinkWide) {
@@ -896,9 +898,14 @@ void loop() {
       geo.w = shrinkBase.w + 10 - 2 * k;
       report("INFO", "shrink_width", "letter=%c columns=%d..%d w=%d (kept frame is letter F)", 'A' + k, geo.xoff, geo.xoff + geo.w - 1, geo.w);
     } else {
-      geo.yoff = fullScanRow(shrinkBase) - 5 + k; // the kept frame's rows, where they lie with every row scanned
-      geo.h = shrinkBase.h + 10 - 2 * k;
-      geo.mux = oled.ramPages * 8 - 1;
+      int rows = oled.ramPages * 8;
+      int y0 = fullScanRow(shrinkBase) - 5 + k; // the kept frame's rows, where they lie with every row scanned
+      int y1 = fullScanRow(shrinkBase) + shrinkBase.h - 1 + 5 - k;
+      if (y0 < 0) y0 = 0;                // a border drawn outside memory would simply be missing,
+      if (y1 > rows - 1) y1 = rows - 1;  // and "both edges show" could then never be true before F
+      geo.yoff = y0;
+      geo.h = y1 - y0 + 1;
+      geo.mux = rows - 1;
       report("INFO", "shrink_height", "letter=%c rows=%d..%d h=%d multiplex=%d (kept frame is letter F)", 'A' + k, geo.yoff, geo.yoff + geo.h - 1, geo.h, geo.mux + 1);
     }
     geoLetter = 'A' + k;

@@ -13,6 +13,7 @@ Every non-obvious claim carries a tag:
 - **(p) project source.** Read from the three private field projects' sources, or from OpenGeekMagic (`config.h`, `OpenGeekMagic.ino`).
 - **(h) hardware or vendor documentation.** Espressif's ESP8266 datasheet and NONOS SDK API guide.
 - **(f) field.** The one first-flash incident described below, and the deployment of one fix on the sensor logger. Nothing else in this note is hardware-tested; the reference sketch compiles but has not run on a board.
+- **(i) inference.** A conclusion or recommendation drawn in this note from the above.
 
 Claims marked **unverified** are leads, not facts.
 
@@ -271,7 +272,7 @@ Notes on the choices:
 - No `WiFi.disconnect()` without `(false, false)` anywhere a stored-credentials fallback matters. **(b)**
 - A stock firmware image kept locally with its published checksum, so the device can be returned to the vendor's firmware through the same updater if the sketch misbehaves. **(f)**
 - A first flash done with a build whose only job is to join WiFi and serve OTA; application code starts after a delay, so a crashing app never blocks the updater. **(p)**
-- Every network-dependent service (SNTP, ArduinoOTA, mDNS, MQTT) started from `loop()` on the first connection, not from `setup()` behind a one-time status check. **(p)**
+- Every network-dependent service (SNTP, ArduinoOTA, mDNS) started from `loop()` on the first connection, not from `setup()` behind a one-time status check. **(p)** A client that holds a connection, such as MQTT, needs the same start and its own reconnect after later drops. **(i)**
 
 ## Common mistakes to avoid
 
@@ -290,7 +291,7 @@ Notes on the choices:
 
 ## Sources
 
-- ESP8266 Arduino core 3.1.2 source, as installed by PlatformIO (`framework-arduinoespressif8266 3.30102.0`): `libraries/ESP8266WiFi/src/ESP8266WiFiGeneric.cpp`, `ESP8266WiFiSTA.cpp`, `ESP8266WiFiGeneric.h`, `ESP8266WiFiMulti.h`, `enable_wifi_at_boot_time.cpp`; `cores/esp8266/core_version.h`; `platform.txt`. Upstream: https://github.com/esp8266/Arduino/tree/3.1.2
+- ESP8266 Arduino core 3.1.2 source, as installed by PlatformIO (`framework-arduinoespressif8266 3.30102.0`): `cores/esp8266/time.cpp` (`configTime()`), `libraries/ESP8266WiFi/src/ESP8266WiFiGeneric.cpp`, `ESP8266WiFiSTA.cpp`, `ESP8266WiFiGeneric.h`, `ESP8266WiFiMulti.h`, `enable_wifi_at_boot_time.cpp`; `cores/esp8266/core_version.h`; `platform.txt`. Upstream: https://github.com/esp8266/Arduino/tree/3.1.2
 - GeekMagic SmallTV Ultra stock firmware V9.0.50: https://github.com/GeekMagicClock/smalltv-ultra (strings and disassembly of `FW-Smalltv-Ultra-V9.0.50.bin`; disassembled with `xtensa-lx106-elf-objdump` after wrapping each image segment in an ELF with `objcopy`, because binutils 2.32's raw-binary mode crashes on Xtensa).
 - OpenGeekMagic: https://github.com/Cancro29/OpenGeekMagic (`config.h`, `OpenGeekMagic.ino`).
 - Espressif, ESP8266 Non-OS SDK API Reference (sleep types, `wifi_station_set_reconnect_policy`, `wifi_station_set_auto_connect`), and the ESP8266EX datasheet (2.4 GHz 802.11 b/g/n, WPA/WPA2).

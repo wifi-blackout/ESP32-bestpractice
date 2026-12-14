@@ -6886,12 +6886,15 @@ function checkPlan(rows, dev) {
     } else if (kind === "data" && r2.address < PT_LOW) {
       add("warn", i2, `${label}: no image header found, but it is placed in the bootloader area.`);
     } else if (kind === "partition-table" && r2.address !== 32768) {
-      add("warn", i2, `${label}: partition table placed at ${hex2(r2.address)}; the default is 0x8000. Applications are checked against ${whichTable}, not this file.`);
+      add("warn", i2, `${label}: partition table placed at ${hex2(r2.address)}; the default is 0x8000. ${partitions.length ? `Applications are checked against ${whichTable}, not this file.` : "Applications are not checked against this file."}`);
     }
-    const isTable = kind === "partition-table" && r2.address === 32768 || kind === "merged";
+    const isTable = kind === "partition-table" && r2.address === 32768 || kind === "merged" && (r2.address !== 0 || r2.data.length >= 32768 + 32 && looksLikePartitionTable(r2.data.subarray(32768)));
     const firstSector = Math.floor(r2.address / 4096) * 4096;
     if (!isTable && !isEsp8266 && firstSector < 32768 + 4096 && end > 32768) {
-      const tableElsewhere = rows.some((o2) => Number.isInteger(o2.address) && o2.address !== 32768 && classifyFile(o2.data, dev.bootloaderOffset).kind === "partition-table");
+      let tableElsewhere = rows.some((o2) => o2 !== r2 && Number.isInteger(o2.address) && o2.address >= 36864 && classifyFile(o2.data, dev.bootloaderOffset).kind === "partition-table");
+      for (let off = 36864 - r2.address; !tableElsewhere && off <= 131072 && off + 32 <= r2.data.length; off += 4096) {
+        if (off >= 0 && kind !== "partition-table" && looksLikePartitionTable(r2.data.subarray(off))) tableElsewhere = true;
+      }
       add(
         r2.address < PT_LOW && !tableElsewhere ? "block" : "warn",
         i2,
@@ -7197,9 +7200,9 @@ var DeviceSession = class {
   async eraseRegion(address, size) {
     const l2 = this.loader;
     if (!l2.IS_STUB) throw new Error("Erasing a region needs the stub loader.");
-    this.flashChanges++;
     const problem = eraseRegionProblem(address, size, this.info.flashSizeBytes);
     if (problem) throw new Error(problem);
+    this.flashChanges++;
     const pkt = new Uint8Array(8);
     const dv = new DataView(pkt.buffer);
     dv.setUint32(0, address, true);
@@ -7296,13 +7299,14 @@ function nvsWriteBlock(part, dev, parsed) {
   if (parsed.warnings.length > 0 || parsed.pages.some((pg) => pg.state === "corrupt" || pg.state === "unsupported")) {
     return "Not offered: parts of this partition could not be read (see the warnings), so a rewrite would lose them";
   }
-  if (parsed.pages.some((pg) => pg.version === 255 && (pg.state === "active" || pg.state === "full"))) {
+  if (parsed.pages.some((pg) => pg.version === 255)) {
     return "Not offered: this partition is in the older NVS format (version 1). The rewrite would be in version 2, which firmware built for version 1 cannot read";
   }
   return "";
 }
 function nvsTargetProblem(part, freshLength, flashSizeBytes, partitions) {
-  if (!partitions.some((q2) => q2.name === part.name && q2.offset === part.offset && q2.size === part.size)) {
+  const same = (q2) => q2.name === part.name && q2.offset === part.offset && q2.size === part.size && q2.type === part.type && q2.subtype === part.subtype && q2.flags === part.flags;
+  if (!partitions.some(same)) {
     return "the partition table changed since this editor was opened; nothing was written. Open the partition again";
   }
   if (part.offset % 4096 || part.size % 4096 || freshLength !== part.size || part.offset < 36864 || flashSizeBytes && part.offset + part.size > flashSizeBytes) {
@@ -7725,14 +7729,15 @@ function initFlash(port2, con2) {
   const backupName = () => `${state.session.info.chipName.toLowerCase()}-flash-${stamp()}.bin`;
   async function backupFull(target, name) {
     const s2 = state.session;
+    if (!s2) throw new Error("the bootloader session has ended");
     const size = s2.info.flashSizeBytes;
     log(`\u2014 reading ${fmtSize(size)} of flash`);
     const t0 = performance.now();
     const data = await s2.read(0, size, (d2, t) => progress(d2, t, "Backing up"));
     log(`backup read and verified in ${((performance.now() - t0) / 1e3).toFixed(1)} s`);
     const kept = await saveConfirmed(target, name, data);
-    if (state.session === s2) {
-      state.backedUp = kept.saved;
+    if (state.session === s2 && kept.saved) {
+      state.backedUp = true;
       state.backedUpAt = s2.flashChanges;
     }
     log(kept.saved ? `\u2714 backup saved \u2192 ${kept.name}` : `\u26A0 backup offered as ${kept.name} but not confirmed as saved`);
@@ -7825,6 +7830,9 @@ function initFlash(port2, con2) {
         bkTarget = await pickSaveFile(bkName);
       } catch (_2) {
         return toast("No file chosen for the backup; nothing was written.", true);
+      }
+      if (planChanged(checked, { rows, addresses: rows.map((r2) => r2.addrText), session: state.session, working: state.working })) {
+        return toast("The session or the file list changed while the save dialog was open. Nothing was written.", true);
       }
     }
     for (const r2 of rows) {
@@ -9848,6 +9856,7 @@ function initDevice(flash2) {
         }
         await flash2.run("Writing NVS", async () => {
           const s2 = flash2.session;
+          if (!s2) throw new Error("the bootloader session has ended; nothing was written");
           const problem = nvsTargetProblem(p2, fresh.length, s2.info.flashSizeBytes, s2.partitions || []) || nvsWriteBlock(p2, { flashEncryption: s2.info.flashEncryption, tableWarnings: s2.tableWarnings }, parsed);
           if (problem) {
             panel.hidden = true;
@@ -10152,12 +10161,39 @@ if (!hasWebSerial && !hasWebUsb) {
     if (ports.length === 1 && port.state === "none") await port.use(ports[0]);
   });
 }
-$("about").textContent = "Build 824e2e66ea6c \xB7 flashing by esptool-js 0.7.1 (Apache-2.0). Licences of the bundled code are at the end of this file.";
+$("about").textContent = "Build 5a9d5e024808 \xB7 flashing by esptool-js 0.7.1 (Apache-2.0). Licences of the bundled code are at the end of this file.";
 showState();
 
 </script>
 <!-- licences of the bundled third-party code; not executed -->
 <script type="text/plain" id="licenses">
+
+===== this tool (everything in the page that is not listed below) =====
+
+MIT License
+
+Copyright (c) 2026 ESP32-bestpractice contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Third-party material quoted in this repository is not covered by this license;
+see THIRD_PARTY_NOTICES.md.
 
 ===== esptool-js 0.7.1 and its flasher stubs: Apache-2.0 (the stubs: Apache-2.0 or MIT) =====
 

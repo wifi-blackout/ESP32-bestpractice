@@ -32,7 +32,7 @@ Result lines start `SCRPROBE/1 <PASS|FAIL|INFO> <name>`, followed by `key=value`
 | `x` `X` `y` `Y` | move the frame left, right, up, down by one pixel |
 | `w` `W` `h` `H` | narrower, wider, shorter, taller |
 | `d` `D`, `v` | OLED: shift the rows by one (display offset); tour the shifts, each shown with its number |
-| `u` `e` | OLED: height tour and width tour. The kept frame drawn 5 pixels too large at each end of that axis (A), then one less per end per step; F is the kept frame. The height tour scans all 64 rows while it runs, so rows past the kept frame can light, and places the frame where its rows lie in that scan |
+| `u` `e` | OLED: height tour and width tour. The kept frame drawn 5 pixels too large at each end of that axis (A), then one less per end per step; F is the kept frame. The height tour scans all 64 rows while it runs, so rows past the kept frame can light, and places the frame where its rows lie in that scan. An end of the frame that is already on the first or last row of memory stays there and only the other end moves |
 | `z` | OLED: fill test. Numbered steps light the kept frame's rows, every other row, its columns, every other column. Expected on a glass that is exactly the kept frame: lit, dark, lit, dark. Every row is scanned and the picture is shown not inverted |
 | `i` `f` `m` | invert; flip (OLED); toggle the OLED's row wiring |
 | `g` `o` | TFT: swap red and blue; rotate |

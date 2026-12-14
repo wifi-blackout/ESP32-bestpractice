@@ -218,6 +218,7 @@ export function initDevice(flash) {
         try { target = await pickSaveFile(beforeName); } catch (_) { return toast('No file chosen for the current contents; nothing was written.', true); }
         await flash.run('Writing NVS', async () => {
           const s = flash.session;
+          if (!s) throw new Error('the bootloader session has ended; nothing was written');
           // the table and the session may be newer than this editor: decide again on what is true now
           const problem = nvsTargetProblem(p, fresh.length, s.info.flashSizeBytes, s.partitions || [])
             || nvsWriteBlock(p, { flashEncryption: s.info.flashEncryption, tableWarnings: s.tableWarnings }, parsed);

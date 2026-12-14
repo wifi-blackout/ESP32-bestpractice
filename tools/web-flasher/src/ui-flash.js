@@ -348,13 +348,15 @@ export function initFlash(port, con) {
    */
   async function backupFull(target, name) {
     const s = state.session;
+    if (!s) throw new Error('the bootloader session has ended'); // unplugged while the save dialog was open
     const size = s.info.flashSizeBytes;
     log(`— reading ${fmtSize(size)} of flash`);
     const t0 = performance.now();
     const data = await s.read(0, size, (d, t) => progress(d, t, 'Backing up'));
     log(`backup read and verified in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     const kept = await saveConfirmed(target, name, data);
-    if (state.session === s) { state.backedUp = kept.saved; state.backedUpAt = s.flashChanges; }
+    // an attempt that was not confirmed as saved does not undo an earlier backup that was
+    if (state.session === s && kept.saved) { state.backedUp = true; state.backedUpAt = s.flashChanges; }
     log(kept.saved ? `✔ backup saved → ${kept.name}` : `⚠ backup offered as ${kept.name} but not confirmed as saved`);
     return kept.saved;
   }
@@ -436,6 +438,10 @@ export function initFlash(port, con) {
     let bkTarget = null;
     if (wantBackup) {
       try { bkTarget = await pickSaveFile(bkName); } catch (_) { return toast('No file chosen for the backup; nothing was written.', true); }
+      // the save dialog is not modal to the page's own state: check again
+      if (planChanged(checked, { rows, addresses: rows.map((r) => r.addrText), session: state.session, working: state.working })) {
+        return toast('The session or the file list changed while the save dialog was open. Nothing was written.', true);
+      }
     }
     for (const r of rows) { r.result = ''; r.resultClass = ''; }
     renderRows();

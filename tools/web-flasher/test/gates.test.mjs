@@ -58,21 +58,26 @@ test('nvsWriteBlock: each reason not to offer a rewrite', () => {
   assert.match(nvsWriteBlock({}, dev, { ...v2, warnings: ['x'] }), /could not be read/);
   assert.match(nvsWriteBlock({}, dev, { warnings: [], pages: [{ state: 'corrupt', version: null }] }), /could not be read/);
   assert.match(nvsWriteBlock({}, dev, { warnings: [], pages: [{ state: 'active', version: 0xff }] }), /version 1/);
+  assert.match(nvsWriteBlock({}, dev, { warnings: [], pages: [{ state: 'freeing', version: 0xff }, { state: 'uninitialized', version: null }] }), /version 1/);
 });
 
 test('nvsTargetProblem: the entry must still be in the table, aligned, in bounds and of the built size', () => {
-  const p = { name: 'nvs', offset: 0x9000, size: 0x5000 };
+  const p = { name: 'nvs', offset: 0x9000, size: 0x5000, type: 1, subtype: 2, flags: 0 };
   const table = [p, { name: 'app0', offset: 0x10000, size: 0x100000 }];
   assert.equal(nvsTargetProblem(p, 0x5000, 4 << 20, table), '');
   assert.equal(nvsTargetProblem(p, 0x5000, null, table), '', 'unknown flash size does not block');
   assert.match(nvsTargetProblem(p, 0x5000, 4 << 20, [{ ...p, offset: 0xa000 }]), /table changed/);
   assert.match(nvsTargetProblem(p, 0x5000, 4 << 20, []), /table changed/);
+  // same place, but the table now says read-only, encrypted, or another type
+  assert.match(nvsTargetProblem(p, 0x5000, 4 << 20, [{ ...p, flags: 2 }]), /table changed/);
+  assert.match(nvsTargetProblem(p, 0x5000, 4 << 20, [{ ...p, flags: 1 }]), /table changed/);
+  assert.match(nvsTargetProblem(p, 0x5000, 4 << 20, [{ ...p, subtype: 0x82 }]), /table changed/);
   assert.match(nvsTargetProblem(p, 0x4000, 4 << 20, table), /not usable/);
-  const low = { name: 'nvs', offset: 0x8000, size: 0x1000 };
+  const low = { ...p, offset: 0x8000, size: 0x1000 };
   assert.match(nvsTargetProblem(low, 0x1000, 4 << 20, [low]), /not usable/);
-  const odd = { name: 'nvs', offset: 0x9100, size: 0x5000 };
+  const odd = { ...p, offset: 0x9100 };
   assert.match(nvsTargetProblem(odd, 0x5000, 4 << 20, [odd]), /not usable/);
-  const far = { name: 'nvs', offset: 0x3ff000, size: 0x2000 };
+  const far = { ...p, offset: 0x3ff000, size: 0x2000 };
   assert.match(nvsTargetProblem(far, 0x2000, 4 << 20, [far]), /not usable/);
 });
 

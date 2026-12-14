@@ -1,6 +1,6 @@
 # Licences of the code bundled into `web-flasher.html`
 
-`web-flasher.html` is built from `src/` (this repository's MIT licence) and one file of one package, `esptool-js/bundle.js`, which Espressif publishes with pako, atob-lite and the flasher stubs already inlined. Their licence texts are in this folder and are also embedded at the end of the built file, in the element with id `licenses`, so the page carries them when it is passed on by itself.
+`web-flasher.html` is built from `src/` (this repository's MIT licence) and one file of one package, `esptool-js/bundle.js`, which Espressif publishes with pako, atob-lite and the flasher stubs already inlined. The repository's own licence is the `LICENSE` file at its root. The packages' licence texts are in this folder. All of them are embedded at the end of the built file, in the element with id `licenses`, so the page carries them when it is passed on by itself.
 
 | Package | Version | Licence | Text |
 |---|---|---|---|

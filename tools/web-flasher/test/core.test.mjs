@@ -225,6 +225,7 @@ test('plan: wrong chip, wrong bootloader offset, overlap, bounds, encryption', (
   assert.equal(levels([{ name: 'a', address: 0x10000, data: image(9, { app: true }) }], { ...s3, flashEncryption: true, secureBoot: true }), 'block,block');
   const merged = new Uint8Array(0x9000).fill(0xff);
   merged.set(image(0), 0x1000);
+  merged.set(table(ptEntry('app0', 0, 0x10, 0x10000, 0x100000)), 0x8000); // a merged image that does carry its table
   assert.deepEqual(checkPlan([{ name: 'm', address: 0, data: merged }], esp32), []);
   assert.equal(levels([{ name: 'm', address: 0x1000, data: merged }], esp32), 'block');
 });
@@ -417,7 +418,7 @@ test('plan: second adversary-review regressions (2026-12-14)', () => {
   // a table file that is not at 0x8000 but runs across it is not exempt
   const wide = new Uint8Array(0xc00).fill(0xff);
   wide.set(tbl);
-  assert.ok(msgs([{ name: 't', address: 0x7800, data: wide }], esp32).some((m) => hit.test(m)));
+  assert.ok(msgs([{ name: 't', address: 0x7800, data: wide }], esp32).some((m) => m.startsWith('block:') && hit.test(m)), 'a misplaced table does not excuse itself');
   // data ending exactly at 0x8000, and data starting at 0x9000, are left alone
   assert.ok(!msgs([{ name: 'd', address: 0x7000, data: new Uint8Array(0x1000).fill(1) }], esp32).some((m) => hit.test(m)));
   assert.ok(!msgs([{ name: 'd', address: 0x9000, data: new Uint8Array(0x1000).fill(1) }], esp32).some((m) => hit.test(m)));
@@ -429,4 +430,40 @@ test('plan: second adversary-review regressions (2026-12-14)', () => {
   const withTable = msgs([{ name: 'bl', address: 0, data: long }, { name: 't', address: 0x10000, data: tbl }], s3);
   assert.ok(withTable.some((m) => m.startsWith('warn:') && hit.test(m)), withTable.join(' | '));
   assert.ok(!withTable.some((m) => m.startsWith('block:') && hit.test(m)));
+});
+
+test('plan: a merged image without a table at 0x8000 is not exempt from the table check', () => {
+  const msgs = (rows, dev) => checkPlan(rows, dev).map((i) => i.level + ':' + i.msg);
+  const hit = /default partition table position/;
+  const bare = new Uint8Array(0x9000).fill(0xff); // padding, a bootloader at 0x1000, nothing at 0x8000
+  bare.set(image(0), 0x1000);
+  assert.equal(classifyFile(bare, 0x1000).kind, 'merged');
+  const out = msgs([{ name: 'm', address: 0, data: bare }], esp32);
+  assert.ok(out.some((m) => m.startsWith('block:') && hit.test(m)), out.join(' | '));
+  const full = bare.slice();
+  full.set(table(ptEntry('app0', 0, 0x10, 0x10000, 0x100000)), 0x8000);
+  assert.ok(!msgs([{ name: 'm', address: 0, data: full }], esp32).some((m) => hit.test(m)));
+});
+
+test('plan: Antigravity review regressions (2026-12-14)', () => {
+  const msgs = (rows, dev) => checkPlan(rows, dev).map((i) => i.level + ':' + i.msg);
+  const hit = /default partition table position/;
+  const tbl = table(ptEntry('app0', 0, 0x10, 0x20000, 0x100000));
+  // a table file misplaced in the bootloader area does not turn another row's block into a warning
+  const long = new Uint8Array(0x9000);
+  long.set(image(9));
+  const out = msgs([{ name: 'bl', address: 0, data: long }, { name: 't', address: 0x1000 + 0x9000, data: tbl }], s3);
+  assert.ok(out.some((m) => m.startsWith('warn:') && hit.test(m)), 'a table row past the default sector does');
+  const bad = msgs([{ name: 'bl', address: 0x10000, data: image(9, { app: true }) }, { name: 't', address: 0x1000, data: tbl }, { name: 'x', address: 0x7000, data: new Uint8Array(0x2000).fill(1) }], s3);
+  assert.ok(bad.some((m) => m.startsWith('block:x:') && hit.test(m)), bad.join(' | '));
+  // a merged image for a bootloader-at-0 chip with its table at 0x10000 is warned, not blocked
+  const merged = new Uint8Array(0x11000).fill(0xff);
+  merged.set(image(9));
+  merged.set(tbl, 0x10000);
+  const m = msgs([{ name: 'merged.bin', address: 0, data: merged }], s3);
+  assert.ok(m.some((x) => x.startsWith('warn:') && hit.test(x)), m.join(' | '));
+  assert.ok(!m.some((x) => x.startsWith('block:') && hit.test(x)));
+  // no table to check against: the message does not claim one
+  const none = msgs([{ name: 't', address: 0x10000, data: tbl }], { ...s3, partitions: [{ name: 'a', type: 0, offset: 0x10000, size: 0x1000 }], eraseAll: true });
+  assert.ok(none.some((x) => /Applications are not checked against this file/.test(x)), none.join(' | '));
 });

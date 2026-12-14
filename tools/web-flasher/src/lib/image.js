@@ -235,17 +235,26 @@ export function checkPlan(rows, dev) {
     } else if (kind === 'data' && r.address < PT_LOW) {
       add('warn', i, `${label}: no image header found, but it is placed in the bootloader area.`);
     } else if (kind === 'partition-table' && r.address !== 0x8000) {
-      add('warn', i, `${label}: partition table placed at ${hex(r.address)}; the default is 0x8000. Applications are checked against ${whichTable}, not this file.`);
+      add('warn', i, `${label}: partition table placed at ${hex(r.address)}; the default is 0x8000. ${partitions.length ? `Applications are checked against ${whichTable}, not this file.` : 'Applications are not checked against this file.'}`);
     }
     // Anything else whose erased sectors reach 0x8000 replaces the table there without the plan
-    // saying so. A table file at 0x8000 and a merged image (it carries its own table; a misplaced
-    // one is blocked above) are exempt. 0x8000 is the default position, not a certainty: a plan
+    // saying so. A table file at 0x8000 and a merged image with a table at 0x8000 are exempt (a
+    // merged image placed elsewhere than 0 is blocked above). 0x8000 is the default position, not a certainty: a plan
     // that carries a table file for another address gets a warning, not a block.
-    const isTable = (kind === 'partition-table' && r.address === 0x8000) || kind === 'merged';
+    const isTable = (kind === 'partition-table' && r.address === 0x8000)
+      // a merged image is exempt only when it does put a table at 0x8000: one recognised by an
+      // inner bootloader header alone may carry none, and still erases the sector
+      || (kind === 'merged' && (r.address !== 0
+        || (r.data.length >= 0x8000 + 32 && looksLikePartitionTable(r.data.subarray(0x8000)))));
     const firstSector = Math.floor(r.address / 0x1000) * 0x1000;
     if (!isTable && !isEsp8266 && firstSector < 0x8000 + 0x1000 && end > 0x8000) {
-      const tableElsewhere = rows.some((o) => Number.isInteger(o.address) && o.address !== 0x8000
+      // another row that is a table file placed past the default sector, or a table inside this
+      // very image at a later 4 KB boundary (a merged image built with a custom table offset)
+      let tableElsewhere = rows.some((o) => o !== r && Number.isInteger(o.address) && o.address >= 0x9000
         && classifyFile(o.data, dev.bootloaderOffset).kind === 'partition-table');
+      for (let off = 0x9000 - r.address; !tableElsewhere && off <= 0x20000 && off + 32 <= r.data.length; off += 0x1000) {
+        if (off >= 0 && kind !== 'partition-table' && looksLikePartitionTable(r.data.subarray(off))) tableElsewhere = true;
+      }
       add(r.address < PT_LOW && !tableElsewhere ? 'block' : 'warn', i,
         `${label}: erases the default partition table position at 0x8000 (its sectors span ${hex(firstSector)} to ${hex(Math.ceil(end / 0x1000) * 0x1000)}) and is not a partition table placed there.`);
     }

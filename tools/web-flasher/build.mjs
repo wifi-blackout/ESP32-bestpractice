@@ -25,6 +25,7 @@ js = js.replace('__BUILD__', digest).replace('__ESPTOOL__', esptool);
 
 // the built file is passed on by itself, so it carries the licences of what is bundled into it
 const LICENSES = [
+  ['this tool (everything in the page that is not listed below)', '../../LICENSE'],
   ['esptool-js 0.7.1 and its flasher stubs: Apache-2.0 (the stubs: Apache-2.0 or MIT)', 'LICENSES/esptool-js-Apache-2.0.txt'],
   ['flasher stubs, MIT alternative', 'LICENSES/flasher-stubs-LICENSE-MIT.txt'],
   ['miniz 2.1.0, inside the ESP8266 flasher stub', 'LICENSES/miniz-LICENSE.txt'],

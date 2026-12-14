@@ -2,7 +2,7 @@
 
 This note is a case study of one field project: a D1 Mini (ESP8266) reading a SparkFun AS3935 lightning sensor over SPI and serving a strike log over HTTP ("the lightning logger"). The firmware had been through several rounds of bug fixing aimed at the sensor's interrupt handling, and it produced a plausible log: about ten strikes a day, each with an energy value. A review of how the firmware talks to the chip found the link itself was wrong in four ways, and the log's own shape had been saying so.
 
-The short version: `SPI.begin()` on this core gives you mode 0 at 1 MHz and says nothing; the AS3935 wants mode 1. In mode 0 the chip answered every read correctly, and no write could set bit 0 of a register; what else the writes altered is not known. The project had documented the result as a silicon defect. Nothing about a sensor's output can be trusted until every bit of the link has been written and read back, and a log with no variety in a field is a finding, not a quiet day.
+The short version: `SPI.begin()` on this core gives you mode 0 at 1 MHz and says nothing; the AS3935 wants mode 1. In mode 0 the reads that were checked came back correct, and no write could set bit 0 of a register; what else the writes altered is not known. The project had documented the result as a silicon defect. Nothing about a sensor's output can be trusted until every bit of the link has been written and read back, and a log with no variety in a field is a finding, not a quiet day.
 
 ## How to read this note
 
@@ -53,6 +53,8 @@ uint8_t readRegister(uint8_t reg) {
 }
 ```
 
+**(h)** On ending a read, the datasheet's text says CS "needs to be toggled high-low-high to terminate the READ command", and its drawing of a read shows one rising edge of CS, labelled as the end of read mode (p23, Figure 29). The helper above follows the drawing: CS high before, low for the frame, high after, with no extra pulse. Reads made this way returned the documented reset values on this board **(f)**; a second pulse was not tried.
+
 ## Practice 2: prove the link bit by bit, and remember that working reads prove nothing about writes
 
 **What.** At boot, after reset, read the part's documented reset values, then write a value that sets every bit position you will ever use, including bit 0 and bit 7, and read it back. Keep the result and publish it with the device's health data.
@@ -86,7 +88,7 @@ writeRegister(0x01, r);
 
 The fallback to mode 0 is there so a wrong hypothesis could not leave the device worse than before. It was not taken.
 
-**(i)** Two weaknesses in this code as deployed, found when the note was reviewed. `probeDefaults()` only reads, and this note's own finding is that reads were correct in mode 0, so it passes in either mode and cannot choose between them: the write test is the only thing here that tells the modes apart, and a probe meant to pick the mode has to run it in each. And the test ORs bit 0 in, which proves nothing if the bit was already set; write the complement of what was read, then restore. And it tests bit 0 only, where this practice asks for every position: the test was written for the fault already suspected.
+**(i)** Three weaknesses in this code as deployed, found when the note was reviewed. `probeDefaults()` only reads, and this note's own finding is that reads were correct in mode 0, so it passes in either mode and cannot choose between them: the write test is the only thing here that tells the modes apart, and a probe meant to pick the mode has to run it in each. And the test ORs bit 0 in, which proves nothing if the bit was already set; flip the bit under test (`r ^ 0x01`), read it back, then restore. Do not write a whole-byte complement: bit 7 of register 0x01 is not a documented field (p19). And it tests bit 0 only, where this practice asks for every position: the test was written for the fault already suspected.
 
 ## Practice 3: a defect that follows the frame, not the function, is the link
 
@@ -116,7 +118,7 @@ The fallback to mode 0 is there so a wrong hypothesis could not leave the device
 
 ## Practice 5: honour the settle time after the interrupt edge, and never poll blind
 
-**What.** Timestamp the edge in the ISR. Service it from `loop()` only once it is older than the datasheet's settle time. If you add a missed-edge fallback, gate it on the pin being high across two polls.
+**What.** Timestamp the edge in the ISR. Service it from `loop()` only once it is older than the datasheet's settle time. If you add a missed-edge fallback, gate it on the pin being high across two polls at least the settle time apart.
 
 **Why.**
 
@@ -137,7 +139,7 @@ if (irqFlag) {
 }
 ```
 
-**(i)** The draft of this note compared milliseconds (`millis() - edge >= 2`). That test passes as soon as the millisecond counter has ticked twice, which can be little more than 1 ms after the edge, so the form above compares microseconds. **(b)** `micros()` is `IRAM_ATTR` on this core (`cores/esp8266/core_esp8266_wiring.cpp:180`), so it may be called from the ISR. The fragment was not compiled or run for this note.
+**(i)** The draft of this note compared milliseconds (`millis() - edge >= 2`). That test passes as soon as the millisecond counter has ticked twice, which can be little more than 1 ms after the edge, so the form above compares microseconds. **(b)** `micros()` is `IRAM_ATTR` on this core (`cores/esp8266/core_esp8266_wiring.cpp:180`), so it may be called from the ISR. A second edge cannot arrive between reading the stamp and clearing the flag: the pin stays high until the register is read (p34). The fragment was not compiled or run for this note.
 
 ## Practice 6: run command sequences to their documented end state, in their documented order
 
@@ -151,7 +153,7 @@ if (irqFlag) {
 - **(f)** After reordering, both oscillators report done and not failed. Whether they did before is unknown; nobody had looked.
 - **(i)** A half-run sequence does not fail. It leaves the part in a legal state that means something else.
 
-**How.** One function per sequence, used everywhere the sequence is needed; the calibration function returns the done bits and the caller reports them.
+**How.** One function per sequence, used everywhere the sequence is needed; the calibration function returns the done and not-successful bits of both oscillators and the caller reports them.
 
 ## Practice 7: mask reserved bits when assembling multi-register values
 
@@ -165,7 +167,7 @@ if (irqFlag) {
 
 - **(h)** The sensor's antenna resonates at 500 kHz (p35). The datasheet's warning is about the SPI clock frequency only: it should not equal 500 kHz (p20, p36). Application note AN04 (section 1.2) goes further, no interface clocked at 500 kHz and no SPI lines crossing the antenna inputs. Neither says anything about data patterns.
 - **(p)** The stats handler did five register reads per request, and the dashboard polls every four seconds.
-- **(i)** At 1 Mbit/s an alternating bit pattern on the data line has a 500 kHz fundamental. Whether this produced disturbers on this board was **not measured**: the disturber rate fell from about 12.7 per second to about 1 per minute across the review, but four link fixes and a gain change happened in between. The same arithmetic applies to this note's own clock choice in Practice 1: at 2 MHz, the datasheet's maximum, an alternating pattern would sit at 1 MHz. That was not tried on this board.
+- **(i)** At 1 Mbit/s an alternating bit pattern on the data line has a 500 kHz fundamental. Whether this produced disturbers on this board was **not measured**: the disturber rate fell from about 12.7 per second to 1 in a 60 s window across the review, but four link fixes and a gain change happened in between. The same arithmetic applies to this note's own clock choice in Practice 1: at 2 MHz, the datasheet's maximum, an alternating pattern would sit at 1 MHz. That was not tried on this board.
 
 **How.** `regShadow[]`, a `refreshRegShadow()` called at the end of every function that writes the chip, and a rule that the clear-on-read register is never in the shadow list.
 
@@ -193,7 +195,7 @@ None of these needs a bench. `curl` and a dozen lines of Python found them.
 - [ ] Link health (`responding`, mode in use, write test) in the device's status output. **(p)**
 - [ ] Every clear-on-read register has one reader; found by searching for the address. **(h, p)**
 - [ ] Interrupts serviced no earlier than the datasheet's settle time after the edge; no blind periodic read. **(h, p)**
-- [ ] Each datasheet sequence implemented in full, ending in the documented state; dependent calibrations ordered and re-run when their input changes; done bits checked. **(h)**
+- [ ] Each datasheet sequence implemented in full, ending in the documented state; dependent calibrations ordered and re-run when their input changes; done and not-successful bits checked. **(h)**
 - [ ] Reserved bits masked. **(h)**
 - [ ] After any link fix: all tuned settings discarded and re-tuned. **(f)**
 - [ ] Automatic or sweep modes cannot write to the struct that gets persisted. **(p)**

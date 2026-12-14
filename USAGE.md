@@ -77,7 +77,7 @@ Claims marked **inference** or **unverified** are exactly that. Treat them as le
 
 ## Versions the guides are pinned to
 
-- **arduino-esp32 3.3.12**, commit `94afccf` (ESP-IDF 5.5). The WiFi, WiFi errata, Bluetooth and GUI guides, the board inventory note and the ADC note use it.
+- **arduino-esp32 3.3.12**, commit `94afccf` (ESP-IDF 5.5). The WiFi, WiFi errata, Bluetooth and GUI guides, the board inventory note, the ADC note and the ESP32-P4 bring-up note use it.
 - **NimBLE-Arduino 2.x**; the API and config names are checked against **2.5.0**.
 - **TFT_eSPI 2.5.43** (tag `V2.5.43`, commit `6ae4c97`) and **Arduino_GFX 1.6.8**.
 - **ESP8266 Arduino core 3.1.2** (PlatformIO `framework-arduinoespressif8266 3.30102.0`, `espressif8266 4.2.1`), for the three ESP8266 notes.

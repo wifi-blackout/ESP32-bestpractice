@@ -287,9 +287,9 @@ export class DeviceSession {
   async eraseRegion(address, size) {
     const l = this.loader;
     if (!l.IS_STUB) throw new Error('Erasing a region needs the stub loader.');
-    this.flashChanges++;
     const problem = eraseRegionProblem(address, size, this.info.flashSizeBytes);
     if (problem) throw new Error(problem);
+    this.flashChanges++; // only once something is about to be sent
     const pkt = new Uint8Array(8);
     const dv = new DataView(pkt.buffer);
     dv.setUint32(0, address, true);

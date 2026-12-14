@@ -169,6 +169,8 @@ test('flashChanges counts every operation that changes flash, including one that
   s.loader.IS_STUB = true;
   assert.equal(s.flashChanges, 0);
   s.loader.checkCommand = async () => {};
+  await assert.rejects(s.eraseRegion(0x9000, 0x1001), /multiples of 0x1000/);
+  assert.equal(s.flashChanges, 0, 'a refused erase sent nothing and changed nothing');
   await s.eraseRegion(0x9000, 0x1000);
   assert.equal(s.flashChanges, 1);
   s.loader.eraseFlash = async () => {};

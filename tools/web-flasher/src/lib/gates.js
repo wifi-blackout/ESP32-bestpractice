@@ -57,7 +57,8 @@ export function nvsWriteBlock(part, dev, parsed) {
   if (parsed.warnings.length > 0 || parsed.pages.some((pg) => pg.state === 'corrupt' || pg.state === 'unsupported')) {
     return 'Not offered: parts of this partition could not be read (see the warnings), so a rewrite would lose them';
   }
-  if (parsed.pages.some((pg) => pg.version === 0xff && (pg.state === 'active' || pg.state === 'full'))) {
+  // any page with a valid version-1 header, a page being freed included (erased pages have no version)
+  if (parsed.pages.some((pg) => pg.version === 0xff)) {
     return 'Not offered: this partition is in the older NVS format (version 1). The rewrite would be in version 2, which firmware built for version 1 cannot read';
   }
   return '';
@@ -68,7 +69,11 @@ export function nvsWriteBlock(part, dev, parsed) {
  * `partitions` is the table the session holds at the moment of writing.
  */
 export function nvsTargetProblem(part, freshLength, flashSizeBytes, partitions) {
-  if (!partitions.some((q) => q.name === part.name && q.offset === part.offset && q.size === part.size)) {
+  // every field, not only the position: a table that now marks the entry read-only or encrypted,
+  // or gives it another type, is a changed table
+  const same = (q) => q.name === part.name && q.offset === part.offset && q.size === part.size
+    && q.type === part.type && q.subtype === part.subtype && q.flags === part.flags;
+  if (!partitions.some(same)) {
     return 'the partition table changed since this editor was opened; nothing was written. Open the partition again';
   }
   if (part.offset % 0x1000 || part.size % 0x1000 || freshLength !== part.size || part.offset < 0x9000
