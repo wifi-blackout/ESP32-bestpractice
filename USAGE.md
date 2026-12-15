@@ -8,6 +8,9 @@ This repository holds source-verified best-practice guides for ESP32 firmware wr
 |---|---|---|
 | [Board inventory](board/reports/ESP32%20board%20inventory.md) | holding an unfamiliar board and deciding what the other guides apply to: what the chip and core report at boot, what to probe at runtime, how to tell look-alike boards apart, and the starting sheet to keep | [Practice 1: the core's boot report](board/reports/ESP32%20board%20inventory.md#practice-1-turn-on-the-cores-own-boot-report-first), [Pre-flight checklist](board/reports/ESP32%20board%20inventory.md#pre-flight-checklist) |
 | [ESP32 ADC practices](board/reports/ESP32%20ADC%20practices.md) | wiring or reading an analog input (battery divider, sensor, potentiometer) on any ESP32 family chip, or wondering why a reading is zero, saturated or off by tens of millivolts | [Reference implementation](board/reports/ESP32%20ADC%20practices.md#reference-implementation-trimmed), [Pre-flight checklist](board/reports/ESP32%20ADC%20practices.md#pre-flight-checklist) |
+| [ESP32-P4 bring-up practices](board/reports/ESP32-P4%20bring-up%20practices.md) | starting on an ESP32-P4 board, a build that the bootloader rejects with a chip revision error, a P4 that will not flash or shows no console, or pins in the GPIO39 to GPIO48 group that read low | [Practice 1: chip revision](board/reports/ESP32-P4%20bring-up%20practices.md#practice-1-read-the-chip-revision-before-choosing-a-toolchain), [Pre-flight checklist](board/reports/ESP32-P4%20bring-up%20practices.md#pre-flight-checklist) |
+| [WT9932P4-TINY pinout](board/reports/WT9932P4-TINY%20pinout.md) | wiring to a WT9932P4-TINY header or connector, a JTAG probe or SD card that does not work when wired from the vendor manual, GPIO39 to GPIO48 that read dead, or a red LED on a new board |
+| [ESP32-P4 hardware self-test](board/p4_hwtest/README.md) | holding a new ESP32-P4 board and wanting to know that its pins, PSRAM and regulator work before wiring anything, or checking a vendor's header table by touching a jumper to each pin | Build and flash, then the report format |
 | [ESP32 WiFi best practices](wifi/reports/ESP32%20WiFi%20best%20practices.md) | connecting a station, handling reconnects, provisioning, NTP, TLS, enterprise WiFi, choosing band/antenna | [Reference implementation](wifi/reports/ESP32%20WiFi%20best%20practices.md#reference-implementation-final-checklist-wifi_tools-consolidated), [Pre-flight checklist](wifi/reports/ESP32%20WiFi%20best%20practices.md#pre-flight-checklist) |
 | [ESP32 WiFi errata](wifi/reports/ESP32%20WiFi%20errata.md) | debugging drops or failed joins that depend on the network: router and access-point settings (security mode, band steering, mesh, DTIM, multicast, channel changes) and the device-side symptoms that point to each | [Symptom → access-point setting](wifi/reports/ESP32%20WiFi%20errata.md#symptom--access-point-setting), [diagnostic sketch](wifi/reports/ESP32%20WiFi%20errata.md#reference-implementation-diagnostic-sketch) |
 | [ESP8266 WiFi configuration options](wifi/reports/ESP8266%20WiFi%20configuration%20options.md) | fitting WiFi to an ESP8266 without USB serial: what `persistent`, `begin()`, `mode()`, sleep and `WiFiMulti` actually do on core 3.1.2, stored-credential fallback, and a recovery updater | [Reference implementation: three-stage connect](wifi/reports/ESP8266%20WiFi%20configuration%20options.md#reference-implementation-three-stage-connect-with-a-recovery-updater), [Pre-flight checklist](wifi/reports/ESP8266%20WiFi%20configuration%20options.md#pre-flight-checklist-for-an-esp8266-without-usb) |
@@ -16,6 +19,7 @@ This repository holds source-verified best-practice guides for ESP32 firmware wr
 | [ESP32 Bluetooth novel implementations](bluetooth/reports/ESP32%20Bluetooth%20novel%20implementations.md) | looking for prior art beyond tutorials: audio, HID hosts and bridges, Find My interop, mesh, LE Audio on new silicon | [Reusable techniques worth stealing](bluetooth/reports/ESP32%20Bluetooth%20novel%20implementations.md#reusable-techniques-worth-stealing) |
 | [ESP32 GUI best practices](GUI/reports/ESP32%20GUI%20best%20practices.md) | drawing dashboards on TFT/AMOLED panels with TFT_eSPI or Arduino_GFX: sprites, PSRAM, smooth fonts, redraw-on-change, keeping network I/O off the render loop, scrolling graphs, on-screen confirms, LCD burn-in, bringing a LilyGO board up with the maker's example first | [Reference implementation](GUI/reports/ESP32%20GUI%20best%20practices.md#reference-implementation-ui-mon-skeleton-trimmed), [Pre-flight checklist](GUI/reports/ESP32%20GUI%20best%20practices.md#pre-flight-checklist) |
 | [ESP8266 small display memory and performance](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md) | fitting a 240x240 SPI panel, a web server and TLS to a cloud API into an ESP8266's 80 KB of RAM: redraw on change without a framebuffer, the TLS heap budget and guard, `BearSSL::CertStore`, the IRAM second heap, literals in flash, reading memory over HTTP | [Practice 3: budget TLS](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md#practice-3-budget-tls-before-anything-else-and-check-the-budget-the-way-bearssl-allocates), [Pre-flight checklist](GUI/reports/ESP8266%20small%20display%20memory%20and%20performance.md#pre-flight-checklist) |
+| [ESP8266 SPI sensor bring-up (AS3935)](sensors/reports/ESP8266%20SPI%20sensor%20bring-up%20(AS3935).md) | bringing up an SPI sensor on an ESP8266, or doubting a sensor log that looks plausible | Practice 1 (SPI settings) and Practice 2 (prove the link), then Practice 10 (the log's shape) |
 | [Networked appliance case study](appliance/reports/ESP32%20networked%20appliance%20best%20practices.md) | turning a USB peripheral into a network appliance: staleness and health, USB host recovery and VBUS switching, descriptor-driven HID parsing, serving NUT, PSRAM placement for TLS, signed OTA with earned rollback, privacy defaults, and board-level lessons | [Practice 1: make staleness visible](appliance/reports/ESP32%20networked%20appliance%20best%20practices.md#practice-1-make-staleness-visible-and-never-let-no-data-look-like-a-healthy-zero), [Pre-flight checklist](appliance/reports/ESP32%20networked%20appliance%20best%20practices.md#pre-flight-checklist) |
 | [Camera modules and boards](camera/reports/ESP32%20camera%20best%20practices.md) | putting a camera board to work: recorder, RTSP stream, snapshot publisher or Home Assistant camera; choosing sensor and frame size for the PSRAM you have; getting a no-name board recognised | [Practice 5: choose the project by job](camera/reports/ESP32%20camera%20best%20practices.md#practice-5-choose-the-project-by-what-leaves-the-board-then-check-it-names-your-board), [Pre-flight checklist](camera/reports/ESP32%20camera%20best%20practices.md#pre-flight-checklist) |
 | [Crash capture and debugging practices](debugging/reports/ESP32%20crash%20capture%20and%20debugging%20practices.md) | chasing an unattended board that reboots on its own: reset reasons with a previous-run snapshot, a serial logger that stays attached, panic console routing, archiving the ELF that matches the flashed image, core dumps and the crash class that leaves none, deliberate crash tests, watchdog defaults, cross-core hardware-lock starvation, a service-side health check | [Practice 5: which crashes leave a core dump](debugging/reports/ESP32%20crash%20capture%20and%20debugging%20practices.md#practice-5-enable-core-dumps-and-know-which-crashes-leave-one), [Pre-flight checklist](debugging/reports/ESP32%20crash%20capture%20and%20debugging%20practices.md#pre-flight-checklist) |
@@ -52,30 +56,31 @@ The networked appliance case study uses the numbered-practice form but has no re
 
 ## Evidence tags
 
-Every non-obvious claim carries a tag. The letters differ by guide, so check that guide's "How to read" section. The common ones are:
+Every non-obvious claim carries a tag. The letters are defined per guide, in its "How to read" section, and that section is the authority: the same letter means different things in different guides ((f) is a field measurement in one, a board's factory firmware in another; (t) is a bench test in one, a reference manual in another). The table lists the kinds of evidence in use, with the letters they most often carry.
 
-| Tag | Meaning | Used in |
-|---|---|---|
-| (a) | Ohio IoT recommends: from the channel's videos or example repos | WiFi |
-| (b) / (s) | Core or library source does this: verified by reading pinned source | WiFi and WiFi errata (b), GUI (s) |
-| (c) | Not covered by Ohio IoT; core-verified facts only | WiFi |
-| (e) | Primary source: Espressif docs, core source, or the library's own docs | Bluetooth, appliance case study |
-| (p) | Project source: firmware, config or docs at a pinned commit | appliance case study |
-| (i) | Inference or recommendation from this repository, not a claim about a third-party project | appliance case study |
-| (v) | Validated in the field: production repos, community measurement (in GUI, Volos project source) | all |
-| (h) | Hardware fact from a datasheet or vendor page (in WiFi errata: anything Espressif states) | WiFi, WiFi errata, Bluetooth, ESP8266 note |
-| (d) | Vendor documentation, dated: access-point settings in the WiFi errata; board makers' READMEs, FAQs and examples in the GUI guide | WiFi errata, GUI |
-| (f) / (m) | Measured on real hardware in UI-mon (ESP32-S3); in the ESP8266 note, (m) is measured on one ESP8266 field project | WiFi (f), GUI (m), ESP8266 note (m) |
-| (t) | Bench-tested: measured on up to ten ESP32-family boards with one access-point or firmware setting changed | WiFi errata |
+| Tag | Kind of evidence |
+|---|---|
+| (b) / (s) | Core, SDK or library source, read at a pinned version |
+| (e) | Espressif documentation or tool behaviour, or a library's own documentation |
+| (h) | A datasheet, schematic or vendor hardware page (in the WiFi errata: what Espressif states; in the appliance study: the project's own hardware notes). Some guides quote it from memory and say so |
+| (d) | Vendor or maker documentation, dated |
+| (p) | A named project's source, configuration or notes, at a pinned commit where the project is public |
+| (r) | Reverse-engineered from a shipped binary |
+| (f) / (m) | Measured or observed on real hardware: the field project or the board that guide names |
+| (o) | Seen by the board's owner (board examination notes) |
+| (t) | Bench-tested for the guide, one setting changed across several boards (WiFi errata) |
+| (v) | Validated in the field by others: production repositories, community reports (in the GUI guide: read in Volos Projects source) |
+| (a) / (c) | Recommended by the Ohio IoT channel / not covered by it (WiFi guide only) |
+| (i) | Inference or recommendation from this repository |
 
 Claims marked **inference** or **unverified** are exactly that. Treat them as leads, not facts.
 
 ## Versions the guides are pinned to
 
-- **arduino-esp32 3.3.12**, commit `94afccf` (ESP-IDF 5.5). All three best-practice guides use it.
+- **arduino-esp32 3.3.12**, commit `94afccf` (ESP-IDF 5.5). The WiFi, WiFi errata, Bluetooth and GUI guides, the board inventory note, the ADC note and the ESP32-P4 bring-up note use it.
 - **NimBLE-Arduino 2.x**; the API and config names are checked against **2.5.0**.
 - **TFT_eSPI 2.5.43** (tag `V2.5.43`, commit `6ae4c97`) and **Arduino_GFX 1.6.8**.
-- **ESP8266 Arduino core 3.1.2** (PlatformIO `framework-arduinoespressif8266 3.30102.0`, `espressif8266 4.2.1`), for the two ESP8266 notes.
+- **ESP8266 Arduino core 3.1.2** (PlatformIO `framework-arduinoespressif8266 3.30102.0`, `espressif8266 4.2.1`), for the three ESP8266 notes.
 - **`aronreid/ups-to-esp32`** at commit `5f875f7d2f668cd6eab8013ebcae739b40b007dd` (2026-10-31), built with ESP-IDF 5.5.5, for the networked appliance case study only.
 - **arduino-esp32 2.0.14** (PlatformIO `framework-arduinoespressif32 3.20014.231204`, ESP-IDF 4.4.6) for the crash capture and debugging guide and the battery and power guide, with host tools esptool 5.6.0 and `esp-coredump` 1.15.0.
 
@@ -88,4 +93,4 @@ Source links include commit SHAs and line ranges. On a different core or library
 
 ## Limits
 
-The guides are source and documentation research. Field measurements come from one project per guide (UI-mon on an ESP32-S3 for the WiFi and GUI guides; a NerdMiner_v2 fork on an ESP32-S3 for the debugging and battery guides; one ESP8266 project for the ESP8266 note) and do not carry over as constants to other boards. Radio coexistence, battery life and long-outage recovery have not been tested on hardware. The guides say so where it matters.
+The guides are source and documentation research. Field measurements come from one project per guide (UI-mon on an ESP32-S3 for the WiFi and GUI guides; a NerdMiner_v2 fork on an ESP32-S3 for the debugging and battery guides; single ESP8266 projects for the ESP8266 notes, two in the WiFi note) and do not carry over as constants to other boards. Radio coexistence, battery life and long-outage recovery have not been tested on hardware. The guides say so where it matters.

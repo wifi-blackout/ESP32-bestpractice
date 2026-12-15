@@ -1,0 +1,8 @@
+# Console on the USB Serial/JTAG port (J3): the board has no USB-UART bridge.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+# PSRAM on, but boot anyway if it is missing so the report can say so.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

@@ -16,3 +16,9 @@ wifi_validator/
 
 # Research caches (not part of published guides)
 github-research/
+
+# Vendor firmware dumps: never publish
+firmware_backups/
+
+# Vendor manuals: copyrighted, not redistributed
+datasheets/
