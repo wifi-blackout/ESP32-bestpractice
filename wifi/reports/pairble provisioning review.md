@@ -148,8 +148,3 @@ Severity: **M** medium, **L** low, **I** informational. Source: **C** own readin
 10. Setup closes 300 ms after any BLE disconnect once credentials succeeded, before the SoftAP page has read the result (item 24)
 11. Client: cap the scan result count, require a PoP, return null for missing session submessages (items 25, 30)
 12. Small firmware fixes: memcpy from NULL for open networks, non-UTF-8 SSIDs in JSON, wall-clock offline timer, pairble_is_setup_open() during teardown (items 26 to 29)
-
-## Raw external outputs
-
-- Codex: [codex_findings_raw.md](../research_notes/pairble%20review/codex_findings_raw.md) (17 findings as relayed, with its file:line references).
-- Antigravity: [antigravity_findings_raw.md](../research_notes/pairble%20review/antigravity_findings_raw.md) (17 findings plus a needs-hardware section, as returned, links stripped).
