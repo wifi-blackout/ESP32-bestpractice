@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAnsiLine, newSgrState } from '../src/lib/ansi.js';
@@ -160,7 +161,9 @@ function ptEntry(name, type, subtype, offset, size, flags = 0) {
 function table(...entries) {
   const t = new Uint8Array(0xc00).fill(0xff);
   entries.forEach((e, i) => t.set(e, i * 32));
-  t.set([0xeb, 0xeb], entries.length * 32);
+  const end = entries.length * 32;
+  t.set([0xeb, 0xeb], end); // the MD5 entry: marker, 14 bytes of 0xff, then the digest of the entries
+  t.set(createHash('md5').update(t.subarray(0, end)).digest(), end + 16);
   return t;
 }
 
@@ -393,7 +396,7 @@ test('plan: adversary-review regressions (2026-12-06)', () => {
   assert.ok(msgs([{ name: 'bl', address: 0x1000, data: long }], esp32).some((m) => /^block:bl: erases the default partition table position/.test(m)));
   assert.ok(!msgs([{ name: 'bl', address: 0x1000, data: image(0) }], esp32).some((m) => /default partition table position/.test(m)));
   // raw data placed on the table
-  assert.ok(msgs([{ name: 'blob', address: 0x8000, data: new Uint8Array(64).fill(1) }], esp32).some((m) => /^warn:blob: erases the default partition table position/.test(m)));
+  assert.ok(msgs([{ name: 'blob', address: 0x8000, data: new Uint8Array(64).fill(1) }], esp32).some((m) => /^block:blob: erases the default partition table position/.test(m)));
   // a real table and a merged image are not reported
   const tbl = table(ptEntry('app0', 0, 0x10, 0x10000, 0x1000));
   assert.ok(!msgs([{ name: 't', address: 0x8000, data: tbl }], esp32).some((m) => /default partition table position/.test(m)));
@@ -466,4 +469,28 @@ test('plan: Antigravity review regressions (2026-12-14)', () => {
   // no table to check against: the message does not claim one
   const none = msgs([{ name: 't', address: 0x10000, data: tbl }], { ...s3, partitions: [{ name: 'a', type: 0, offset: 0x10000, size: 0x1000 }], eraseAll: true });
   assert.ok(none.some((x) => /Applications are not checked against this file/.test(x)), none.join(' | '));
+});
+
+test('plan: adversary review regressions (2026-12-18)', () => {
+  const msgs = (rows, dev) => checkPlan(rows, dev).map((i) => i.level + ':' + i.msg);
+  const hit = /default partition table position/;
+  const blocked = (rows, dev) => msgs(rows, dev).some((m) => m.startsWith('block:') && hit.test(m));
+  const tbl = table(ptEntry('app0', 0, 0x10, 0x20000, 0x100000));
+  const blob = (n, fill = 1) => new Uint8Array(n).fill(fill);
+  // a file that starts inside the table sector is blocked like one that runs into it
+  assert.ok(blocked([{ name: 'd', address: 0x8000, data: blob(0x800) }], esp32));
+  assert.ok(blocked([{ name: 'd', address: 0x8800, data: blob(0x100) }], esp32));
+  assert.ok(blocked([{ name: 'a', address: 0x8000, data: image(9, { app: true }) }], esp32));
+  // two magic bytes are not a table: neither in another row nor inside the same file
+  const fake = blob(0x100); fake[0] = 0xaa; fake[1] = 0x50;
+  assert.ok(blocked([{ name: 'd', address: 0x7800, data: blob(0x1000) }, { name: 'f', address: 0x10000, data: fake }], esp32));
+  const inner = blob(0x2000); inner[0x1800] = 0xaa; inner[0x1801] = 0x50; // lands on flash 0x9000
+  assert.ok(blocked([{ name: 'd', address: 0x7800, data: inner }], esp32));
+  // a real table in another row still turns the block into a warning
+  assert.ok(!blocked([{ name: 'd', address: 0x7800, data: blob(0x1000) }, { name: 't', address: 0x10000, data: tbl }], esp32));
+  // a long file that merely starts like a table is not a table file at 0x8000
+  const long = blob(0x100000); long.set(tbl);
+  assert.ok(blocked([{ name: 'big', address: 0x8000, data: long }], esp32));
+  // the real thing at 0x8000 stays clean
+  assert.ok(!msgs([{ name: 't', address: 0x8000, data: tbl }], esp32).some((m) => hit.test(m)));
 });

@@ -6649,6 +6649,11 @@ function partitionTypeNames(type, subtype) {
 function looksLikePartitionTable(data) {
   return data.length >= ENTRY_SIZE && data[0] === 170 && data[1] === 80;
 }
+function isSoundPartitionTable(data) {
+  if (!looksLikePartitionTable(data)) return false;
+  const t = parsePartitionTable(data.subarray(0, PARTITION_TABLE_MAX_LEN));
+  return t.entries.length > 0 && t.warnings.length === 0;
+}
 function parsePartitionTable(data) {
   const entries = [];
   const warnings = [];
@@ -6888,15 +6893,15 @@ function checkPlan(rows, dev) {
     } else if (kind === "partition-table" && r2.address !== 32768) {
       add("warn", i2, `${label}: partition table placed at ${hex2(r2.address)}; the default is 0x8000. ${partitions.length ? `Applications are checked against ${whichTable}, not this file.` : "Applications are not checked against this file."}`);
     }
-    const isTable = kind === "partition-table" && r2.address === 32768 || kind === "merged" && (r2.address !== 0 || r2.data.length >= 32768 + 32 && looksLikePartitionTable(r2.data.subarray(32768)));
+    const isTable = kind === "partition-table" && r2.address === 32768 && r2.data.length <= 4096 || kind === "merged" && (r2.address !== 0 || r2.data.length >= 32768 + 32 && isSoundPartitionTable(r2.data.subarray(32768)));
     const firstSector = Math.floor(r2.address / 4096) * 4096;
     if (!isTable && !isEsp8266 && firstSector < 32768 + 4096 && end > 32768) {
-      let tableElsewhere = rows.some((o2) => o2 !== r2 && Number.isInteger(o2.address) && o2.address >= 36864 && classifyFile(o2.data, dev.bootloaderOffset).kind === "partition-table");
+      let tableElsewhere = rows.some((o2) => o2 !== r2 && Number.isInteger(o2.address) && o2.address >= 36864 && o2.data.length <= 4096 && isSoundPartitionTable(o2.data));
       for (let off = 36864 - r2.address; !tableElsewhere && off <= 131072 && off + 32 <= r2.data.length; off += 4096) {
-        if (off >= 0 && kind !== "partition-table" && looksLikePartitionTable(r2.data.subarray(off))) tableElsewhere = true;
+        if (off >= 0 && kind !== "partition-table" && isSoundPartitionTable(r2.data.subarray(off))) tableElsewhere = true;
       }
       add(
-        r2.address < PT_LOW && !tableElsewhere ? "block" : "warn",
+        r2.address < 32768 + 4096 && !tableElsewhere ? "block" : "warn",
         i2,
         `${label}: erases the default partition table position at 0x8000 (its sectors span ${hex2(firstSector)} to ${hex2(Math.ceil(end / 4096) * 4096)}) and is not a partition table placed there.`
       );
@@ -7305,6 +7310,9 @@ function nvsWriteBlock(part, dev, parsed) {
   return "";
 }
 function nvsTargetProblem(part, freshLength, flashSizeBytes, partitions) {
+  if (![part.type, part.subtype, part.flags].every(Number.isInteger)) {
+    return "this partition entry is incomplete; nothing was written. Open the partition again";
+  }
   const same = (q2) => q2.name === part.name && q2.offset === part.offset && q2.size === part.size && q2.type === part.type && q2.subtype === part.subtype && q2.flags === part.flags;
   if (!partitions.some(same)) {
     return "the partition table changed since this editor was opened; nothing was written. Open the partition again";
@@ -7313,6 +7321,13 @@ function nvsTargetProblem(part, freshLength, flashSizeBytes, partitions) {
     return "the partition table entry for this partition is not usable (alignment, size or bounds); nothing was written";
   }
   return "";
+}
+function liveSession(session) {
+  if (!session) throw new Error("the bootloader session has ended (the board was unplugged or reset); nothing was sent");
+  return session;
+}
+function backupRecord(record, { saved, sameSession, changes }) {
+  return saved && sameSession ? { saved: true, at: changes } : record;
 }
 
 // src/lib/catalog.js
@@ -7728,18 +7743,19 @@ function initFlash(port2, con2) {
   port2.addEventListener("state", refresh);
   const backupName = () => `${state.session.info.chipName.toLowerCase()}-flash-${stamp()}.bin`;
   async function backupFull(target, name) {
-    const s2 = state.session;
-    if (!s2) throw new Error("the bootloader session has ended");
+    const s2 = liveSession(state.session);
     const size = s2.info.flashSizeBytes;
     log(`\u2014 reading ${fmtSize(size)} of flash`);
     const t0 = performance.now();
     const data = await s2.read(0, size, (d2, t) => progress(d2, t, "Backing up"));
     log(`backup read and verified in ${((performance.now() - t0) / 1e3).toFixed(1)} s`);
     const kept = await saveConfirmed(target, name, data);
-    if (state.session === s2 && kept.saved) {
-      state.backedUp = true;
-      state.backedUpAt = s2.flashChanges;
-    }
+    const rec = backupRecord(
+      { saved: state.backedUp, at: state.backedUpAt },
+      { saved: kept.saved, sameSession: state.session === s2, changes: s2.flashChanges }
+    );
+    state.backedUp = rec.saved;
+    state.backedUpAt = rec.at;
     log(kept.saved ? `\u2714 backup saved \u2192 ${kept.name}` : `\u26A0 backup offered as ${kept.name} but not confirmed as saved`);
     return kept.saved;
   }
@@ -7762,9 +7778,10 @@ function initFlash(port2, con2) {
     });
     if (!ok) return;
     await run("Erase", async () => {
+      const s2 = liveSession(state.session);
       log("\u2014 erasing entire flash");
-      await state.session.eraseAll();
-      state.session.forgetPartitions();
+      await s2.eraseAll();
+      s2.forgetPartitions();
       log("\u2714 flash erased");
       toast("Flash erased.");
     });
@@ -7783,11 +7800,12 @@ function initFlash(port2, con2) {
     });
     if (!ok) return;
     await run("Erase region", async () => {
-      await state.session.eraseRegion(off, size);
+      const s2 = liveSession(state.session);
+      await s2.eraseRegion(off, size);
       try {
-        await state.session.readPartitions();
+        await s2.readPartitions();
       } catch (_2) {
-        state.session.forgetPartitions();
+        s2.forgetPartitions();
       }
       log(`\u2714 erased ${hex(size)} bytes at ${hex(off)}`);
       toast("Region erased.");
@@ -9855,8 +9873,7 @@ function initDevice(flash2) {
           return toast("No file chosen for the current contents; nothing was written.", true);
         }
         await flash2.run("Writing NVS", async () => {
-          const s2 = flash2.session;
-          if (!s2) throw new Error("the bootloader session has ended; nothing was written");
+          const s2 = liveSession(flash2.session);
           const problem = nvsTargetProblem(p2, fresh.length, s2.info.flashSizeBytes, s2.partitions || []) || nvsWriteBlock(p2, { flashEncryption: s2.info.flashEncryption, tableWarnings: s2.tableWarnings }, parsed);
           if (problem) {
             panel.hidden = true;
@@ -10161,7 +10178,7 @@ if (!hasWebSerial && !hasWebUsb) {
     if (ports.length === 1 && port.state === "none") await port.use(ports[0]);
   });
 }
-$("about").textContent = "Build 5a9d5e024808 \xB7 flashing by esptool-js 0.7.1 (Apache-2.0). Licences of the bundled code are at the end of this file.";
+$("about").textContent = "Build ea735c9bf06f \xB7 flashing by esptool-js 0.7.1 (Apache-2.0). Licences of the bundled code are at the end of this file.";
 showState();
 
 </script>

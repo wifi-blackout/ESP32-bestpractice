@@ -3,7 +3,7 @@
 import { $, h, clear, hex, fmtSize, parseNum, stamp, toast, confirmDialog, withWakeLock, pickSaveFile, saveConfirmed } from './dom.js';
 import { DeviceSession } from './device.js';
 import { classifyFile, checkPlan, eraseRegionProblem } from './lib/image.js';
-import { backupPlan, backupCurrent, writeConfirmation, planChanged } from './lib/gates.js';
+import { backupPlan, backupCurrent, writeConfirmation, planChanged, liveSession, backupRecord } from './lib/gates.js';
 import { validateCatalog, sha256Hex } from './lib/catalog.js';
 
 // Files are read whole into memory (to classify them, hash them and write them), so put a
@@ -347,8 +347,7 @@ export function initFlash(port, con) {
    * @returns {Promise<boolean>} whether the backup is saved
    */
   async function backupFull(target, name) {
-    const s = state.session;
-    if (!s) throw new Error('the bootloader session has ended'); // unplugged while the save dialog was open
+    const s = liveSession(state.session); // unplugged while the save dialog was open
     const size = s.info.flashSizeBytes;
     log(`— reading ${fmtSize(size)} of flash`);
     const t0 = performance.now();
@@ -356,7 +355,9 @@ export function initFlash(port, con) {
     log(`backup read and verified in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     const kept = await saveConfirmed(target, name, data);
     // an attempt that was not confirmed as saved does not undo an earlier backup that was
-    if (state.session === s && kept.saved) { state.backedUp = true; state.backedUpAt = s.flashChanges; }
+    const rec = backupRecord({ saved: state.backedUp, at: state.backedUpAt },
+      { saved: kept.saved, sameSession: state.session === s, changes: s.flashChanges });
+    state.backedUp = rec.saved; state.backedUpAt = rec.at;
     log(kept.saved ? `✔ backup saved → ${kept.name}` : `⚠ backup offered as ${kept.name} but not confirmed as saved`);
     return kept.saved;
   }
@@ -376,9 +377,10 @@ export function initFlash(port, con) {
     });
     if (!ok) return;
     await run('Erase', async () => {
+      const s = liveSession(state.session); // unplugged while the confirmation was open
       log('— erasing entire flash');
-      await state.session.eraseAll();
-      state.session.forgetPartitions();
+      await s.eraseAll();
+      s.forgetPartitions();
       log('✔ flash erased');
       toast('Flash erased.');
     });
@@ -398,9 +400,10 @@ export function initFlash(port, con) {
     });
     if (!ok) return;
     await run('Erase region', async () => {
-      await state.session.eraseRegion(off, size);
+      const s = liveSession(state.session);
+      await s.eraseRegion(off, size);
       // the table itself may have been in the region
-      try { await state.session.readPartitions(); } catch (_) { state.session.forgetPartitions(); }
+      try { await s.readPartitions(); } catch (_) { s.forgetPartitions(); }
       log(`✔ erased ${hex(size)} bytes at ${hex(off)}`);
       toast('Region erased.');
     });

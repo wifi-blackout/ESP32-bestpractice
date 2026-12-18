@@ -44,6 +44,18 @@ export function looksLikePartitionTable(data) {
 }
 
 /**
+ * True when the buffer holds a table that parses cleanly: at least one entry and nothing wrong
+ * with it. Two magic bytes are not enough to excuse a write that erases the table position.
+ * @param {Uint8Array} data
+ * @returns {boolean}
+ */
+export function isSoundPartitionTable(data) {
+  if (!looksLikePartitionTable(data)) return false;
+  const t = parsePartitionTable(data.subarray(0, PARTITION_TABLE_MAX_LEN));
+  return t.entries.length > 0 && t.warnings.length === 0;
+}
+
+/**
  * Parse a binary partition table.
  * @param {Uint8Array} data bytes read from the table offset (up to 0xC00)
  * @returns {{entries: Array<{name:string,type:number,subtype:number,typeName:string,subtypeName:string,
