@@ -2,7 +2,8 @@
 
     python watch.py <seconds> <output.csv>      needs: pip install bleak pyserial
 
-One line per change of the board's advertised name, and one whenever its USB serial port comes or goes.
+One line per change of the board's advertised name, and one whenever a CH9102 USB serial bridge
+(1A86:55D4, the T18's) comes or goes. Any board with that bridge counts: unplug the others.
 """
 import asyncio, re, sys, time
 from bleak import BleakScanner
@@ -36,7 +37,7 @@ async def main(seconds, path):
             now = any(p.vid == 0x1A86 and p.pid == 0x55D4 for p in list_ports.comports())
             if now != usb:
                 usb = now
-                log("usb", "present" if usb else "gone")
+                log("usb", "ch9102 present" if usb else "ch9102 gone")
             if (time.time() - seen > 35) != silent:
                 silent = not silent
                 log("ble", "SILENT for 35 s" if silent else "heard again")

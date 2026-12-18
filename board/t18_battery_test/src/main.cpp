@@ -1,10 +1,11 @@
 // Battery run test for the LilyGO T18 V3.0. Unplugging USB removes the serial port, so the board
 // reports in two other ways: a record in flash every 10 s, and the same numbers in its Bluetooth LE
-// name ("T18 b<boot> <uptime>s <battery>mV B|W"). It joins no network and leaves NVS settings alone.
+// name ("T18 b<boot> <uptime>s <battery>mV B|W"). It joins no network and stores no
+// settings of its own; the radio drivers may add their own NVS entries (see the README).
 //
 // Load: minutes 0 to 5 of every ten Bluetooth only (B), minutes 5 to 10 with back-to-back active
 // Wi-Fi scans as well (W).
-// Serial, 115200: 'd' prints the log, 'e' erases it. Opening the port resets the board.
+// Serial, 115200: 'd' prints the log, the word ERASE erases it. Opening the port resets the board.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <BLEDevice.h>
@@ -119,7 +120,7 @@ void setup() {
   Serial.printf("BATTEST/1 INFO boot=%u reset_reason=%d log_next=%u capacity=%u\n", bootNo, esp_reset_reason(), (unsigned)nextRec, (unsigned)capacity);
   for (int i = 0; i < 20; i++) { sample(); delay(5); }
   append(F_BOOT);                          // before any radio: a reset caused by a radio starting still leaves this record
-  WiFi.persistent(false);                  // keep the Wi-Fi driver off whatever NVS holds
+  WiFi.persistent(false);                  // no Wi-Fi settings written by this sketch; the driver still opens NVS
   BLEDevice::init("T18");
   adv = BLEDevice::getAdvertising();
   advertise(vSum / vN, false);
@@ -129,7 +130,16 @@ void setup() {
 void loop() {
   static uint32_t lastSample, lastRec; static bool wifiOn; static int low;
   uint32_t now = millis();
-  while (Serial.available()) { int c = Serial.read(); if (c == 'd') dump(); if (c == 'e' && part) eraseLog(); }
+  while (Serial.available()) {
+    // The log is the evidence, and plugging the bridge in and out can put stray bytes on the line:
+    // erasing takes the five letters ERASE in a row, not one character.
+    static const char WORD[] = "ERASE"; static uint8_t got;
+    int c = Serial.read();
+    got = c == WORD[got] ? got + 1 : (c == WORD[0] ? 1 : 0);
+    if (c == 'd') dump();
+    else if (c == 'e') Serial.println("BATTEST/1 INFO to erase the log type ERASE in capitals");
+    if (got == sizeof WORD - 1) { got = 0; if (part) eraseLog(); }
+  }
 
   bool want = (now / 1000) % CYCLE_S >= WIFI_FROM_S;
   if (want && !wifiOn) { WiFi.mode(WIFI_STA); WiFi.scanNetworks(true); wifiOn = true; }
