@@ -69,6 +69,10 @@ export function nvsWriteBlock(part, dev, parsed) {
  * `partitions` is the table the session holds at the moment of writing.
  */
 export function nvsTargetProblem(part, freshLength, flashSizeBytes, partitions) {
+  // an entry without these fields cannot be compared, and two missing fields would compare equal
+  if (![part.type, part.subtype, part.flags].every(Number.isInteger)) {
+    return 'this partition entry is incomplete; nothing was written. Open the partition again';
+  }
   // every field, not only the position: a table that now marks the entry read-only or encrypted,
   // or gives it another type, is a changed table
   const same = (q) => q.name === part.name && q.offset === part.offset && q.size === part.size
@@ -81,4 +85,23 @@ export function nvsTargetProblem(part, freshLength, flashSizeBytes, partitions) 
     return 'the partition table entry for this partition is not usable (alignment, size or bounds); nothing was written';
   }
   return '';
+}
+
+/**
+ * The session to act on after a dialog has been open, or an error that says why there is none.
+ * The board can be unplugged while a save or confirmation dialog is showing.
+ */
+export function liveSession(session) {
+  if (!session) throw new Error('the bootloader session has ended (the board was unplugged or reset); nothing was sent');
+  return session;
+}
+
+/**
+ * The backup record after one backup attempt. An attempt that was not confirmed as saved, or
+ * that belongs to a session no longer current, leaves the record as it was.
+ * @param {{saved: boolean, at: number}} record
+ * @param {{saved: boolean, sameSession: boolean, changes: number}} attempt
+ */
+export function backupRecord(record, { saved, sameSession, changes }) {
+  return saved && sameSession ? { saved: true, at: changes } : record;
 }

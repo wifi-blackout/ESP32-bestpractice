@@ -894,8 +894,13 @@ void loop() {
     uint8_t k = shrinkK;
     geo = shrinkBase;
     if (shrinkWide) {
-      geo.xoff = shrinkBase.xoff - 5 + k;
-      geo.w = shrinkBase.w + 10 - 2 * k;
+      int x0 = shrinkBase.xoff - 5 + k;                    // kept inside memory, as on the height tour
+      int x1 = shrinkBase.xoff + shrinkBase.w - 1 + 5 - k;
+      if (x0 < 0) x0 = 0;
+      if (x1 > oled.ramCols - 1) x1 = oled.ramCols - 1;
+      if (x1 < x0) x1 = x0;                                // a narrow kept frame: never less than one column
+      geo.xoff = x0;
+      geo.w = x1 - x0 + 1;
       report("INFO", "shrink_width", "letter=%c columns=%d..%d w=%d (kept frame is letter F)", 'A' + k, geo.xoff, geo.xoff + geo.w - 1, geo.w);
     } else {
       int rows = oled.ramPages * 8;
@@ -903,6 +908,7 @@ void loop() {
       int y1 = fullScanRow(shrinkBase) + shrinkBase.h - 1 + 5 - k;
       if (y0 < 0) y0 = 0;                // a border drawn outside memory would simply be missing,
       if (y1 > rows - 1) y1 = rows - 1;  // and "both edges show" could then never be true before F
+      if (y1 < y0) y1 = y0;              // a short kept frame: never less than one row
       geo.yoff = y0;
       geo.h = y1 - y0 + 1;
       geo.mux = rows - 1;

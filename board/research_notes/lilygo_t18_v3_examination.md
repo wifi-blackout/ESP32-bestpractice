@@ -71,6 +71,21 @@ Whether the ESP32 itself lost power at the one refit that dropped the port is no
 
 For a design: a host tool talking to this board over USB should expect the port to disappear when a cell is fitted, and reopen it. Until the reset question is settled, treat a battery change on a running board as a possible restart.
 
+### 8. It runs from the cell, Wi-Fi scanning included (2026-12-16)
+
+[`board/t18_battery_test`](../t18_battery_test/README.md) logs to flash and puts its readings in its Bluetooth LE name, so the board can be followed without USB. USB was unplugged while it ran; it carried on without a reset and wrote a record every 10 s for the 11 minutes until it was switched off (m; the switching off is (o)).
+
+| Phase | Mean battery voltage, start to end | Lowest sample |
+|---|---|---|
+| USB connected, Bluetooth only | 4.21 to 4.21 V | 4.19 V |
+| Cell, Bluetooth and back-to-back Wi-Fi scans, 2.5 min | 4.19 to 4.18 V | 4.11 V |
+| Cell, Bluetooth only, 5 min | 4.20 to 4.19 V | 4.11 V |
+| Cell, Bluetooth and Wi-Fi scans, 3 min | 4.18 to 4.17 V | 4.11 V |
+
+Voltages are GPIO35 doubled (i). The cell was close to full, so this says nothing about a nearly empty one, where the same current peaks pull the supply lower.
+
+**Not settled: whether the board starts from the cell alone.** After the switch-off the log holds no start until USB was plugged in two minutes later (m). The owner did not report switching it back on in between, so this is not evidence of a fault; a cold start on the cell was simply not seen. Check it before relying on this board to come back by itself after its supply has been interrupted.
+
 ## Self-test
 
 [`board/esp32_devkit_test`](../esp32_devkit_test/README.md), environment `devkit_psram`: 6 passed, 0 failed, twice (the second run started with `r`) (m).
@@ -78,7 +93,8 @@ For a design: a host tool talking to this board over USB should expect the port 
 ## Not done
 
 - The schematic PDF in the vendor repository was not read: the charger and protection parts, the divider on GPIO35 and the switch wiring are unconfirmed.
-- GPIO35 was not read on battery alone, and the divider ratio was not checked against a meter. What the switch does without USB was not seen.
-- Current draw, charge current, deep-sleep current, running from the cell.
+- The divider ratio on GPIO35 was not checked against a meter.
+- A cold start from the cell alone (finding 8).
+- Current draw, charge current, deep-sleep current, run time on a charge, running from a nearly empty cell.
 - BOOT rerun and any LED were not seen by the author.
 - The firmware found on the board was not disassembled, and its core dump was not decoded.

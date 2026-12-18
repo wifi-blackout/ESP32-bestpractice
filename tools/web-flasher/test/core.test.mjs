@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAnsiLine, newSgrState } from '../src/lib/ansi.js';
@@ -5,7 +6,7 @@ import { LineBuffer, classifyLine } from '../src/lib/linebuf.js';
 import { parsePlotLine, PlotData } from '../src/lib/plotparse.js';
 import { buildRpc, buildPacket, ImprovScanner, parseRpcResult, ImprovType, ImprovCommand } from '../src/lib/improv.js';
 import { validateCatalog, isSafeRelativePath, sha256Hex } from '../src/lib/catalog.js';
-import { parsePartitionTable } from '../src/lib/partitions.js';
+import { parsePartitionTable, isSoundPartitionTable, partitionTableProblem } from '../src/lib/partitions.js';
 import { parseImageHeader, classifyFile, checkPlan, eraseRegionProblem, setHeaderFlashSize } from '../src/lib/image.js';
 
 test('ansi: colours, reset, state carried, other sequences removed', () => {
@@ -160,7 +161,9 @@ function ptEntry(name, type, subtype, offset, size, flags = 0) {
 function table(...entries) {
   const t = new Uint8Array(0xc00).fill(0xff);
   entries.forEach((e, i) => t.set(e, i * 32));
-  t.set([0xeb, 0xeb], entries.length * 32);
+  const end = entries.length * 32;
+  t.set([0xeb, 0xeb], end); // the MD5 entry: marker, 14 bytes of 0xff, then the digest of the entries
+  t.set(createHash('md5').update(t.subarray(0, end)).digest(), end + 16);
   return t;
 }
 
@@ -393,7 +396,7 @@ test('plan: adversary-review regressions (2026-12-06)', () => {
   assert.ok(msgs([{ name: 'bl', address: 0x1000, data: long }], esp32).some((m) => /^block:bl: erases the default partition table position/.test(m)));
   assert.ok(!msgs([{ name: 'bl', address: 0x1000, data: image(0) }], esp32).some((m) => /default partition table position/.test(m)));
   // raw data placed on the table
-  assert.ok(msgs([{ name: 'blob', address: 0x8000, data: new Uint8Array(64).fill(1) }], esp32).some((m) => /^warn:blob: erases the default partition table position/.test(m)));
+  assert.ok(msgs([{ name: 'blob', address: 0x8000, data: new Uint8Array(64).fill(1) }], esp32).some((m) => /^block:blob: erases the default partition table position/.test(m)));
   // a real table and a merged image are not reported
   const tbl = table(ptEntry('app0', 0, 0x10, 0x10000, 0x1000));
   assert.ok(!msgs([{ name: 't', address: 0x8000, data: tbl }], esp32).some((m) => /default partition table position/.test(m)));
@@ -466,4 +469,77 @@ test('plan: Antigravity review regressions (2026-12-14)', () => {
   // no table to check against: the message does not claim one
   const none = msgs([{ name: 't', address: 0x10000, data: tbl }], { ...s3, partitions: [{ name: 'a', type: 0, offset: 0x10000, size: 0x1000 }], eraseAll: true });
   assert.ok(none.some((x) => /Applications are not checked against this file/.test(x)), none.join(' | '));
+});
+
+test('plan: adversary review regressions (2026-12-18)', () => {
+  const msgs = (rows, dev) => checkPlan(rows, dev).map((i) => i.level + ':' + i.msg);
+  const hit = /default partition table position/;
+  const blocked = (rows, dev) => msgs(rows, dev).some((m) => m.startsWith('block:') && hit.test(m));
+  const tbl = table(ptEntry('app0', 0, 0x10, 0x20000, 0x100000));
+  const blob = (n, fill = 1) => new Uint8Array(n).fill(fill);
+  // a file that starts inside the table sector is blocked like one that runs into it
+  assert.ok(blocked([{ name: 'd', address: 0x8000, data: blob(0x800) }], esp32));
+  assert.ok(blocked([{ name: 'd', address: 0x8800, data: blob(0x100) }], esp32));
+  assert.ok(blocked([{ name: 'a', address: 0x8000, data: image(9, { app: true }) }], esp32));
+  // two magic bytes are not a table: neither in another row nor inside the same file
+  const fake = blob(0x100); fake[0] = 0xaa; fake[1] = 0x50;
+  assert.ok(blocked([{ name: 'd', address: 0x7800, data: blob(0x1000) }, { name: 'f', address: 0x10000, data: fake }], esp32));
+  const inner = blob(0x2000); inner[0x1800] = 0xaa; inner[0x1801] = 0x50; // lands on flash 0x9000
+  assert.ok(blocked([{ name: 'd', address: 0x7800, data: inner }], esp32));
+  // a real table in another row still turns the block into a warning
+  assert.ok(!blocked([{ name: 'd', address: 0x7800, data: blob(0x1000) }, { name: 't', address: 0x10000, data: tbl }], esp32));
+  // a long file that merely starts like a table is not a table file at 0x8000
+  const long = blob(0x100000); long.set(tbl);
+  assert.ok(msgs([{ name: 'big', address: 0x8000, data: long }], esp32).some((m) => /^block:big: .*longer than one 4 KB sector/.test(m)));
+  // the real thing at 0x8000 stays clean
+  assert.ok(!msgs([{ name: 't', address: 0x8000, data: tbl }], esp32).some((m) => hit.test(m)));
+});
+
+test('partitions: what makes a table usable', () => {
+  const good = table(ptEntry('nvs', 1, 2, 0x9000, 0x5000), ptEntry('app0', 0, 0x10, 0x10000, 0x100000));
+  assert.equal(partitionTableProblem(good), '');
+  const noMd5 = new Uint8Array(0xc00).fill(0xff);
+  noMd5.set(ptEntry('app0', 0, 0x10, 0x10000, 0x100000));
+  assert.ok(isSoundPartitionTable(noMd5), 'a table without an MD5 entry is legitimate');
+  const padded = new Uint8Array(0x1000).fill(0xff); padded.set(good);
+  assert.ok(isSoundPartitionTable(padded));
+  assert.ok(isSoundPartitionTable(ptEntry('app0', 0, 0x10, 0x10000, 0x100000)), 'one bare entry');
+  const badMd5 = good.slice(); badMd5[64 + 20] ^= 1;
+  assert.match(partitionTableProblem(badMd5), /MD5/);
+  assert.match(partitionTableProblem(table(ptEntry('a', 0, 0x10, 0x10000, 0x100000), ptEntry('b', 1, 2, 0x20000, 0x1000))), /overlaps/);
+  // bytes that start like an entry and are followed by blank flash
+  const stray = new Uint8Array(0x100).fill(0xff); stray.fill(0x33, 0, 32); stray[0] = 0xaa; stray[1] = 0x50;
+  assert.match(partitionTableProblem(stray), /not one a partition tool writes/);
+  assert.match(partitionTableProblem(new Uint8Array(64)), /does not start/);
+});
+
+test('plan: a table written at 0x8000 has to be a usable one', () => {
+  const levels = (rows, dev) => checkPlan(rows, dev).map((i) => i.level + ':' + i.msg);
+  const bad = /^block:.*partition table it writes at 0x8000 is not usable/;
+  const good = table(ptEntry('app0', 0, 0x10, 0x10000, 0x100000));
+  const badMd5 = good.slice(); badMd5[32 + 20] ^= 1;
+  assert.ok(levels([{ name: 't', address: 0x8000, data: badMd5 }], esp32).some((m) => bad.test(m) && /MD5/.test(m)));
+  const fake = new Uint8Array(0x800).fill(1); fake[0] = 0xaa; fake[1] = 0x50;
+  assert.ok(levels([{ name: 't', address: 0x8000, data: fake }], esp32).some((m) => bad.test(m)));
+  const overlap = table(ptEntry('a', 0, 0x10, 0x10000, 0x100000), ptEntry('b', 1, 2, 0x20000, 0x1000));
+  assert.ok(levels([{ name: 't', address: 0x8000, data: overlap }], esp32).some((m) => bad.test(m) && /overlaps/.test(m)));
+  // the length boundary: one sector is a table file, one byte more is not
+  const sector = new Uint8Array(0x1000).fill(0xff); sector.set(good);
+  assert.deepEqual(checkPlan([{ name: 't', address: 0x8000, data: sector }], esp32), []);
+  const over = new Uint8Array(0x1001).fill(0xff); over.set(good);
+  const o = levels([{ name: 't', address: 0x8000, data: over }], esp32);
+  assert.ok(o.some((m) => bad.test(m) && /longer than one 4 KB sector/.test(m)), o.join(' | '));
+  assert.ok(!o.some((m) => /is not a partition table placed there/.test(m)), 'one reason, the true one');
+  // a merged image with a damaged table says so, once
+  const merged = new Uint8Array(0x9000).fill(0xff);
+  merged.set(image(0), 0x1000); merged.set(badMd5, 0x8000);
+  const m = levels([{ name: 'm', address: 0, data: merged }], esp32);
+  assert.ok(m.some((x) => bad.test(x) && /MD5/.test(x)), m.join(' | '));
+  assert.ok(!m.some((x) => /is not a partition table placed there/.test(x)));
+  // a table inside the same file past file offset 0x20000 is not looked for: still blocked
+  const far = new Uint8Array(0x31000).fill(0xff); far.set(image(9)); far.set(good, 0x30000);
+  assert.ok(levels([{ name: 'far', address: 0, data: far }], s3).some((x) => /^block:far: erases the default partition table position/.test(x)));
+  // ESP8266 has no table at 0x8000: a row starting there is not flagged
+  const e8 = { ...esp32, chipName: 'ESP8266', family: 'esp8266', bootloaderOffset: 0 };
+  assert.ok(!levels([{ name: 'd', address: 0x8000, data: new Uint8Array(64).fill(1) }], e8).some((x) => /partition table/.test(x)));
 });

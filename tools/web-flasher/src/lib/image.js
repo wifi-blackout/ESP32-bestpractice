@@ -1,6 +1,6 @@
 // Firmware image inspection and write-plan checks. No device access here.
 
-import { looksLikePartitionTable, parsePartitionTable, PARTITION_TABLE_MAX_LEN } from './partitions.js';
+import { looksLikePartitionTable, isSoundPartitionTable, partitionTableProblem, parsePartitionTable, PARTITION_TABLE_MAX_LEN } from './partitions.js';
 
 const IMAGE_MAGIC = 0xe9;
 const APP_DESC_MAGIC = 0xabcd5432;
@@ -241,21 +241,31 @@ export function checkPlan(rows, dev) {
     // saying so. A table file at 0x8000 and a merged image with a table at 0x8000 are exempt (a
     // merged image placed elsewhere than 0 is blocked above). 0x8000 is the default position, not a certainty: a plan
     // that carries a table file for another address gets a warning, not a block.
-    const isTable = (kind === 'partition-table' && r.address === 0x8000)
+    // What this row puts at 0x8000 as a table, when it does, and what is wrong with it. A table
+    // file is one sector at most; a longer file that merely starts like one is not a table file.
+    let badTable = '';
+    if (kind === 'partition-table' && r.address === 0x8000) {
+      badTable = r.data.length > 0x1000 ? 'the file is longer than one 4 KB sector' : partitionTableProblem(r.data);
+    } else if (kind === 'merged' && r.address === 0 && r.data.length >= 0x8000 + 32 && looksLikePartitionTable(r.data.subarray(0x8000))) {
+      badTable = partitionTableProblem(r.data.subarray(0x8000));
+    }
+    if (badTable && !isEsp8266) add('block', i, `${label}: the partition table it writes at 0x8000 is not usable: ${badTable}. A chip with a bad table does not start.`);
+    const isTable = badTable !== '' || (kind === 'partition-table' && r.address === 0x8000)
       // a merged image is exempt only when it does put a table at 0x8000: one recognised by an
       // inner bootloader header alone may carry none, and still erases the sector
       || (kind === 'merged' && (r.address !== 0
-        || (r.data.length >= 0x8000 + 32 && looksLikePartitionTable(r.data.subarray(0x8000)))));
+        || (r.data.length >= 0x8000 + 32 && isSoundPartitionTable(r.data.subarray(0x8000)))));
     const firstSector = Math.floor(r.address / 0x1000) * 0x1000;
     if (!isTable && !isEsp8266 && firstSector < 0x8000 + 0x1000 && end > 0x8000) {
       // another row that is a table file placed past the default sector, or a table inside this
       // very image at a later 4 KB boundary (a merged image built with a custom table offset)
       let tableElsewhere = rows.some((o) => o !== r && Number.isInteger(o.address) && o.address >= 0x9000
-        && classifyFile(o.data, dev.bootloaderOffset).kind === 'partition-table');
+        && o.data.length <= 0x1000 && isSoundPartitionTable(o.data));
       for (let off = 0x9000 - r.address; !tableElsewhere && off <= 0x20000 && off + 32 <= r.data.length; off += 0x1000) {
-        if (off >= 0 && kind !== 'partition-table' && looksLikePartitionTable(r.data.subarray(off))) tableElsewhere = true;
+        if (off >= 0 && kind !== 'partition-table' && isSoundPartitionTable(r.data.subarray(off))) tableElsewhere = true;
       }
-      add(r.address < PT_LOW && !tableElsewhere ? 'block' : 'warn', i,
+      // a row that starts inside the table sector destroys the table just as one that runs into it does
+      add(r.address < 0x8000 + 0x1000 && !tableElsewhere ? 'block' : 'warn', i,
         `${label}: erases the default partition table position at 0x8000 (its sectors span ${hex(firstSector)} to ${hex(Math.ceil(end / 0x1000) * 0x1000)}) and is not a partition table placed there.`);
     }
     if (kind === 'image' && !header.app && r.address >= PT_LOW && !isEsp8266) {

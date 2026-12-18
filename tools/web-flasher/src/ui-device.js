@@ -4,7 +4,7 @@ import { $, h, clear, hex, fmtSize, parseNum, download, stamp, toast, confirmDia
 import { parseImageHeader } from './lib/image.js';
 import { detectFs, openFs } from './lib/fs.js';
 import { parseNvs, generateNvs, nvsTypes, validateEntry } from './lib/nvs.js';
-import { nvsWriteBlock, nvsTargetProblem } from './lib/gates.js';
+import { nvsWriteBlock, nvsTargetProblem, liveSession } from './lib/gates.js';
 
 const FS_SUBTYPES = new Set(['fat', 'spiffs', 'littlefs', 'esphttpd', 'undefined']);
 const MAX_FS_READ = 64 * 1048576;
@@ -217,8 +217,7 @@ export function initDevice(flash) {
         let target;
         try { target = await pickSaveFile(beforeName); } catch (_) { return toast('No file chosen for the current contents; nothing was written.', true); }
         await flash.run('Writing NVS', async () => {
-          const s = flash.session;
-          if (!s) throw new Error('the bootloader session has ended; nothing was written');
+          const s = liveSession(flash.session);
           // the table and the session may be newer than this editor: decide again on what is true now
           const problem = nvsTargetProblem(p, fresh.length, s.info.flashSizeBytes, s.partitions || [])
             || nvsWriteBlock(p, { flashEncryption: s.info.flashEncryption, tableWarnings: s.tableWarnings }, parsed);

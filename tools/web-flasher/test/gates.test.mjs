@@ -1,7 +1,7 @@
 // The decisions taken before a write: backup, confirmation text, changed plan, NVS rewrite.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupPlan, backupCurrent, writeConfirmation, planChanged, nvsWriteBlock, nvsTargetProblem } from '../src/lib/gates.js';
+import { backupPlan, backupCurrent, writeConfirmation, planChanged, nvsWriteBlock, nvsTargetProblem, liveSession, backupRecord } from '../src/lib/gates.js';
 
 test('backupPlan: a wanted backup that cannot be made gives a reason, never a silent skip', () => {
   const ok = { wanted: true, alreadyBackedUp: false, canRead: true, flashSizeBytes: 4 << 20 };
@@ -89,4 +89,23 @@ test('backupCurrent: a backup stops counting once flash has been changed', () =>
   // and then a ticked box leads to a new backup, not a silent skip
   const stale = backupCurrent({ saved: true, at: 0, changes: 1 });
   assert.deepEqual(backupPlan({ wanted: true, alreadyBackedUp: stale, canRead: true, flashSizeBytes: 4 << 20 }), { backup: true, reason: '' });
+});
+
+test('liveSession: a session that ended while a dialog was open is a plain error', () => {
+  const s = {};
+  assert.equal(liveSession(s), s);
+  assert.throws(() => liveSession(null), /session has ended.*nothing was sent/);
+});
+
+test('backupRecord: only a saved backup of the current session replaces the record', () => {
+  const had = { saved: true, at: 3 };
+  assert.deepEqual(backupRecord(had, { saved: false, sameSession: true, changes: 3 }), had, 'unconfirmed repeat keeps the earlier one');
+  assert.deepEqual(backupRecord(had, { saved: true, sameSession: false, changes: 0 }), had, 'another session');
+  assert.deepEqual(backupRecord({ saved: false, at: -1 }, { saved: true, sameSession: true, changes: 5 }), { saved: true, at: 5 });
+  assert.deepEqual(backupRecord({ saved: false, at: -1 }, { saved: false, sameSession: true, changes: 5 }), { saved: false, at: -1 });
+});
+
+test('nvsTargetProblem: an entry without type, subtype or flags is refused', () => {
+  const bare = { name: 'nvs', offset: 0x9000, size: 0x5000 };
+  assert.match(nvsTargetProblem(bare, 0x5000, 4 << 20, [bare]), /incomplete/);
 });
