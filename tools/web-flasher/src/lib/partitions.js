@@ -50,9 +50,25 @@ export function looksLikePartitionTable(data) {
  * @returns {boolean}
  */
 export function isSoundPartitionTable(data) {
-  if (!looksLikePartitionTable(data)) return false;
+  return partitionTableProblem(data) === '';
+}
+
+/**
+ * What is wrong with the buffer as a partition table, or '' when it is a usable one: it parses
+ * without a warning (magic, MD5 when present, no overlap) and every entry is one the build
+ * tools could have written (4 KB aligned, not empty, inside 4 GB). A table without an MD5 entry
+ * is legitimate, so the entries themselves are what tells a table from bytes that start like one.
+ * @param {Uint8Array} data
+ * @returns {string}
+ */
+export function partitionTableProblem(data) {
+  if (!looksLikePartitionTable(data)) return 'it does not start with a partition entry';
   const t = parsePartitionTable(data.subarray(0, PARTITION_TABLE_MAX_LEN));
-  return t.entries.length > 0 && t.warnings.length === 0;
+  if (t.warnings.length) return t.warnings[0].replace(/\.$/, '');
+  if (!t.entries.length) return 'it has no entries';
+  const odd = t.entries.find((e) => e.offset % 0x1000 || e.size === 0 || e.offset + e.size > 0x100000000);
+  if (odd) return `entry "${odd.name}" is not one a partition tool writes (offset 0x${odd.offset.toString(16)}, size 0x${odd.size.toString(16)})`;
+  return '';
 }
 
 /**

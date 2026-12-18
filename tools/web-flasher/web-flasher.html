@@ -6650,9 +6650,16 @@ function looksLikePartitionTable(data) {
   return data.length >= ENTRY_SIZE && data[0] === 170 && data[1] === 80;
 }
 function isSoundPartitionTable(data) {
-  if (!looksLikePartitionTable(data)) return false;
+  return partitionTableProblem(data) === "";
+}
+function partitionTableProblem(data) {
+  if (!looksLikePartitionTable(data)) return "it does not start with a partition entry";
   const t = parsePartitionTable(data.subarray(0, PARTITION_TABLE_MAX_LEN));
-  return t.entries.length > 0 && t.warnings.length === 0;
+  if (t.warnings.length) return t.warnings[0].replace(/\.$/, "");
+  if (!t.entries.length) return "it has no entries";
+  const odd = t.entries.find((e2) => e2.offset % 4096 || e2.size === 0 || e2.offset + e2.size > 4294967296);
+  if (odd) return `entry "${odd.name}" is not one a partition tool writes (offset 0x${odd.offset.toString(16)}, size 0x${odd.size.toString(16)})`;
+  return "";
 }
 function parsePartitionTable(data) {
   const entries = [];
@@ -6893,7 +6900,14 @@ function checkPlan(rows, dev) {
     } else if (kind === "partition-table" && r2.address !== 32768) {
       add("warn", i2, `${label}: partition table placed at ${hex2(r2.address)}; the default is 0x8000. ${partitions.length ? `Applications are checked against ${whichTable}, not this file.` : "Applications are not checked against this file."}`);
     }
-    const isTable = kind === "partition-table" && r2.address === 32768 && r2.data.length <= 4096 || kind === "merged" && (r2.address !== 0 || r2.data.length >= 32768 + 32 && isSoundPartitionTable(r2.data.subarray(32768)));
+    let badTable = "";
+    if (kind === "partition-table" && r2.address === 32768) {
+      badTable = r2.data.length > 4096 ? "the file is longer than one 4 KB sector" : partitionTableProblem(r2.data);
+    } else if (kind === "merged" && r2.address === 0 && r2.data.length >= 32768 + 32 && looksLikePartitionTable(r2.data.subarray(32768))) {
+      badTable = partitionTableProblem(r2.data.subarray(32768));
+    }
+    if (badTable && !isEsp8266) add("block", i2, `${label}: the partition table it writes at 0x8000 is not usable: ${badTable}. A chip with a bad table does not start.`);
+    const isTable = badTable !== "" || kind === "partition-table" && r2.address === 32768 || kind === "merged" && (r2.address !== 0 || r2.data.length >= 32768 + 32 && isSoundPartitionTable(r2.data.subarray(32768)));
     const firstSector = Math.floor(r2.address / 4096) * 4096;
     if (!isTable && !isEsp8266 && firstSector < 32768 + 4096 && end > 32768) {
       let tableElsewhere = rows.some((o2) => o2 !== r2 && Number.isInteger(o2.address) && o2.address >= 36864 && o2.data.length <= 4096 && isSoundPartitionTable(o2.data));
@@ -10178,7 +10192,7 @@ if (!hasWebSerial && !hasWebUsb) {
     if (ports.length === 1 && port.state === "none") await port.use(ports[0]);
   });
 }
-$("about").textContent = "Build ea735c9bf06f \xB7 flashing by esptool-js 0.7.1 (Apache-2.0). Licences of the bundled code are at the end of this file.";
+$("about").textContent = "Build 4309274d7a98 \xB7 flashing by esptool-js 0.7.1 (Apache-2.0). Licences of the bundled code are at the end of this file.";
 showState();
 
 </script>

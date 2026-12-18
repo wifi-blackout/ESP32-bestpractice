@@ -1,6 +1,6 @@
 // Firmware image inspection and write-plan checks. No device access here.
 
-import { looksLikePartitionTable, isSoundPartitionTable, parsePartitionTable, PARTITION_TABLE_MAX_LEN } from './partitions.js';
+import { looksLikePartitionTable, isSoundPartitionTable, partitionTableProblem, parsePartitionTable, PARTITION_TABLE_MAX_LEN } from './partitions.js';
 
 const IMAGE_MAGIC = 0xe9;
 const APP_DESC_MAGIC = 0xabcd5432;
@@ -241,8 +241,16 @@ export function checkPlan(rows, dev) {
     // saying so. A table file at 0x8000 and a merged image with a table at 0x8000 are exempt (a
     // merged image placed elsewhere than 0 is blocked above). 0x8000 is the default position, not a certainty: a plan
     // that carries a table file for another address gets a warning, not a block.
-    // a table file is one sector at most; a longer file that merely starts like one is not exempt
-    const isTable = (kind === 'partition-table' && r.address === 0x8000 && r.data.length <= 0x1000)
+    // What this row puts at 0x8000 as a table, when it does, and what is wrong with it. A table
+    // file is one sector at most; a longer file that merely starts like one is not a table file.
+    let badTable = '';
+    if (kind === 'partition-table' && r.address === 0x8000) {
+      badTable = r.data.length > 0x1000 ? 'the file is longer than one 4 KB sector' : partitionTableProblem(r.data);
+    } else if (kind === 'merged' && r.address === 0 && r.data.length >= 0x8000 + 32 && looksLikePartitionTable(r.data.subarray(0x8000))) {
+      badTable = partitionTableProblem(r.data.subarray(0x8000));
+    }
+    if (badTable && !isEsp8266) add('block', i, `${label}: the partition table it writes at 0x8000 is not usable: ${badTable}. A chip with a bad table does not start.`);
+    const isTable = badTable !== '' || (kind === 'partition-table' && r.address === 0x8000)
       // a merged image is exempt only when it does put a table at 0x8000: one recognised by an
       // inner bootloader header alone may carry none, and still erases the sector
       || (kind === 'merged' && (r.address !== 0
