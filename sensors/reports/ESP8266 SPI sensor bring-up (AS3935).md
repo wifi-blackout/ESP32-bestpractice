@@ -18,7 +18,7 @@ The short version: `SPI.begin()` on this core gives you mode 0 at 1 MHz and says
 |---|---|
 | RF strikes in the 500-entry ring with a distance estimate | 0 of 500; lifetime counters (1,806 strikes) had never recorded a closest or farthest distance |
 | RF strikes with an optical flash seen by the co-located light sensor | 0 of 500 |
-| Strikes whose local hour was 02 | 430 of 500, most in the minutes 02:07 to 02:09, on every day of a 46-day log |
+| Strikes whose local hour was 02 | 430 of 500, most in the minutes 02:07 to 02:09, on 44 of the 45 days that logged any strike (the log spans 46 calendar days) |
 | Disturber interrupts | 8,484,987 in 669,743 s of uptime, about 12.7 per second |
 | Register 0x02 | `0x82` (bit 6 clear) |
 | Project note | "TUN_CAP bit 0 stuck at 0" and "WDTH bit 0 stuck at 0", recorded as silicon quirks of this board |
@@ -57,7 +57,7 @@ uint8_t readRegister(uint8_t reg) {
 
 ## Practice 2: prove the link bit by bit, and remember that working reads prove nothing about writes
 
-**What.** At boot, after reset, read the part's documented reset values, then write a value that sets every bit position you will ever use, including bit 0 and bit 7, and read it back. Keep the result and publish it with the device's health data.
+**What.** At boot, after reset, read the part's documented reset values, then write every documented writable bit you will ever use both ways, set and clear, bit 0 included, and read each back. Leave undocumented bits as they were. Keep the result and publish it with the device's health data.
 
 **Why.**
 
@@ -88,7 +88,7 @@ writeRegister(0x01, r);
 
 The fallback to mode 0 is there so a wrong hypothesis could not leave the device worse than before. It was not taken.
 
-**(i)** Three weaknesses in this code as deployed, found when the note was reviewed. `probeDefaults()` only reads, and this note's own finding is that reads were correct in mode 0, so it passes in either mode and cannot choose between them: the write test is the only thing here that tells the modes apart, and a probe meant to pick the mode has to run it in each. And the test ORs bit 0 in, which proves nothing if the bit was already set; flip the bit under test (`r ^ 0x01`), read it back, then restore. Do not write a whole-byte complement: bit 7 of register 0x01 is not a documented field (p19). And it tests bit 0 only, where this practice asks for every position: the test was written for the fault already suspected.
+**(i)** Three weaknesses in this code as deployed, found when the note was reviewed. `probeDefaults()` only reads, and this note's own finding is that reads were correct in mode 0, so it passes in either mode and cannot choose between them: the write test is the only thing here that tells the modes apart, and a probe meant to pick the mode has to run it in each. And the test ORs bit 0 in, which proves nothing if the bit was already set; flip the bit under test (`r ^ 0x01`), read it back, then restore. Do not write a whole-byte complement: bit 7 of register 0x01 is not a documented field (p19). And it tests bit 0 only, where this practice asks for every documented writable bit: the test was written for the fault already suspected.
 
 ## Practice 3: a defect that follows the frame, not the function, is the link
 
@@ -112,7 +112,7 @@ The fallback to mode 0 is there so a wrong hypothesis could not leave the device
 - **(h)** "The interrupt bus IRQ is set back to low whenever the interrupt register is read out" (p34). The datasheet does not say the read clears the INT bits themselves, and it says the noise interrupt persists while the noise stays above the threshold. What a second reader takes away is the edge: the pin has gone low before the detection path looks.
 - **(h)** Register 0x03 also holds writable bits: the antenna divider in bits 7:6 and the disturber mask in bit 5; bits 3:0 are the read-only interrupt field (p19).
 - **(p)** An earlier version of the logger read 0x03 in its stats handler and in a read-modify-write when applying configuration. A browser dashboard polling stats every four seconds took strikes away from the detection path; they were never recorded. The fix was a single reader plus a composed write (the other writable bits of 0x03 are known from configuration, so no read is needed).
-- **(p)** One read of 0x03 survived that cleanup, in the antenna-calibration handler. It was found by searching for the register address, not by behaviour. Search, do not trust the rule.
+- **(p)** One read of 0x03 survived that cleanup, in the antenna-calibration handler. It was found by searching for the register address, not by behaviour. Search, do not trust the rule: a later search found one more, in the register read-back that init prints at boot, still there in v3.5.0. It runs once, before the main loop services any interrupt, so it cannot compete with a poll, but it can clear an interrupt raised during init, and the deployed firmware does not yet meet this practice.
 
 **How.** The diagnostic endpoint returns a synthesized 0x03 and a note field stating that it is synthesized.
 
@@ -147,9 +147,9 @@ if (irqFlag) {
 
 **Why.**
 
-- **(h)** The statistics of the distance estimate are cleared "by just toggling the bit REG0x02[6] (high-low-high)" (p35); the bit's default is 1 (p19), so register 0x02 reads `0xC2` after reset. The datasheet does not say what the chip does while the bit is left low. **(p)** The firmware did high, low. **(f)** The device's register 0x02 read `0x82`, bit 6 clear, and no strike had ever carried a distance. After the change it read `0xC2` and strikes carried distances (1 km during the flood in Practice 3, 20 km for one later event).
+- **(h)** The statistics of the distance estimate are cleared "by just toggling the bit REG0x02[6] (high-low-high)" (p35); the bit's default is 1 (p19), so register 0x02 reads `0xC2` after reset. The datasheet does not say what the chip does while the bit is left low. **(p)** The firmware did high, low. **(f)** The device's register 0x02 read `0x82`, bit 6 clear, and no strike had ever carried a distance. After the change it read `0xC2` and strikes carried distances (distance code 1, which the datasheet defines as "storm is overhead" and not as 1 km (p34), during the flood in Practice 3; 20 km for one later event).
 - **(h)** "It is recommended to first trim the receiver antenna before the calibration of both oscillators is done", because the calibration's precision depends on the antenna's resonance (p36): a recommendation, not a requirement. `CALIB_RCO` is direct command 0x3D (p23). Registers 0x3A and 0x3B carry done (bit 7) and not-successful (bit 6) for the two oscillators (p18, p20).
-- **(h)** The step that follows the command with a display bit set for 2 ms and cleared again is given only for a chip that "is set in power-down mode", and the datasheet contradicts itself about which bit: the sentence names the TRCO, the bit it gives is REG0x08[6], and the register table makes bit 6 `DISP_SRCO` and bit 5 `DISP_TRCO` (p19, p36). Both revisions read the same. Which bit the logger pulses was not checked against this. **(p)** The firmware issued `CALIB_RCO` straight after reset, before applying the stored capacitor, never re-ran it after the antenna calibration endpoint changed the capacitor, and printed 0x3A/0x3B without testing them.
+- **(h)** The step that follows the command with a display bit set for 2 ms and cleared again is given only for a chip that "is set in power-down mode", and the datasheet contradicts itself about which bit: the sentence names the TRCO, the bit it gives is REG0x08[6], and the register table makes bit 6 `DISP_SRCO` and bit 5 `DISP_TRCO` (p19, p36). Both revisions read the same. The logger pulses bit 5, `DISP_TRCO`, the oscillator the sentence names, and does so without having been in power-down **(p)**; whether the pulse has any effect there is not known. **(p)** The firmware issued `CALIB_RCO` straight after reset, before applying the stored capacitor, never re-ran it after the antenna calibration endpoint changed the capacitor, and printed 0x3A/0x3B without testing them.
 - **(f)** After reordering, both oscillators report done and not failed. Whether they did before is unknown; nobody had looked.
 - **(i)** A half-run sequence does not fail. It leaves the part in a legal state that means something else.
 
@@ -183,7 +183,7 @@ if (irqFlag) {
 
 - A field that should vary never did: distance was "out of range" on every record.
 - A second sensor never agreed: no strike coincided with a flash.
-- The events kept a schedule: 86% fell in one hour, at the same minutes, every night. Weather does not do that; something on a timer does.
+- The events kept a schedule: 86% fell in one hour, at the same minutes, on all but one of the days that logged anything. Weather does not do that; something on a timer does.
 - A counter was 76 times over the project's own health threshold (about 760 disturbers a minute against a stated limit of 10).
 
 None of these needs a bench. `curl` and a dozen lines of Python found them.
@@ -191,7 +191,7 @@ None of these needs a bench. `curl` and a dozen lines of Python found them.
 ## Pre-flight checklist
 
 - [ ] SPI mode, bit order and maximum clock copied from the datasheet into one `SPISettings`, used through `beginTransaction()` on every access. **(b, h)**
-- [ ] Reset values read back at boot; every bit position written and read back, bit 0 and bit 7 included. **(f)**
+- [ ] Reset values read back at boot; every documented writable bit written both ways and read back, bit 0 included. **(f)**
 - [ ] Link health (`responding`, mode in use, write test) in the device's status output. **(p)**
 - [ ] Every clear-on-read register has one reader; found by searching for the address. **(h, p)**
 - [ ] Interrupts serviced no earlier than the datasheet's settle time after the edge; no blind periodic read. **(h, p)**
