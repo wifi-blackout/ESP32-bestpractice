@@ -9,7 +9,7 @@ The short version: `SPI.begin()` on this core gives you mode 0 at 1 MHz and says
 - **(b) core does.** Verified by reading ESP8266 Arduino core **3.1.2** (`ARDUINO_ESP8266_GIT_VER 0x210897ef`), as installed by PlatformIO `framework-arduinoespressif8266 3.30102.0`. Line numbers refer to `libraries/SPI/`.
 - **(h) datasheet.** ams AS3935 Franklin Lightning Sensor IC datasheet, **[v1-04] 2016-Jan-13**, read 2026-12-14; page numbers are the printed footer pages. The ScioSense reissue (version 1-05, 2026-08) was compared on every passage cited here and reads the same. Where the support is ams application note AS3935-AN04 (Hardware Design Guide, revision 1.2) and not the datasheet, the text says so. Register byte values such as `0x24` are derived here from the bit defaults in Figure 23 (p19): the datasheet prints no bytes.
 - **(p) project.** The lightning logger's source and its own maintenance notes, before and after firmware v3.4.0.
-- **(f) field.** Read from the one device over its HTTP API on 2026-12-13 and 2026-12-14, before and after the firmware change.
+- **(f) field.** Read from the one device over its HTTP API on 2026-12-13 and 2026-12-14, before and after the firmware change, and on 2026-12-22, during a storm.
 - **(i) inference.** A conclusion drawn here from the above.
 
 ## The device before the review (f, p)
@@ -18,7 +18,7 @@ The short version: `SPI.begin()` on this core gives you mode 0 at 1 MHz and says
 |---|---|
 | RF strikes in the 500-entry ring with a distance estimate | 0 of 500; lifetime counters (1,806 strikes) had never recorded a closest or farthest distance |
 | RF strikes with an optical flash seen by the co-located light sensor | 0 of 500 |
-| Strikes whose local hour was 02 | 430 of 500, most in the minutes 02:07 to 02:09, on every day of a 46-day log |
+| Strikes whose local hour was 02 | 430 of 500, most in the minutes 02:07 to 02:09, on 44 of the 45 days that logged any strike (the log spans 46 calendar days) |
 | Disturber interrupts | 8,484,987 in 669,743 s of uptime, about 12.7 per second |
 | Register 0x02 | `0x82` (bit 6 clear) |
 | Project note | "TUN_CAP bit 0 stuck at 0" and "WDTH bit 0 stuck at 0", recorded as silicon quirks of this board |
@@ -57,7 +57,7 @@ uint8_t readRegister(uint8_t reg) {
 
 ## Practice 2: prove the link bit by bit, and remember that working reads prove nothing about writes
 
-**What.** At boot, after reset, read the part's documented reset values, then write a value that sets every bit position you will ever use, including bit 0 and bit 7, and read it back. Keep the result and publish it with the device's health data.
+**What.** At boot, after reset, read the part's documented reset values, then write every documented writable bit you will ever use both ways, set and clear, bit 0 included, and read each back. Leave undocumented bits as they were. Keep the result and publish it with the device's health data.
 
 **Why.**
 
@@ -88,7 +88,7 @@ writeRegister(0x01, r);
 
 The fallback to mode 0 is there so a wrong hypothesis could not leave the device worse than before. It was not taken.
 
-**(i)** Three weaknesses in this code as deployed, found when the note was reviewed. `probeDefaults()` only reads, and this note's own finding is that reads were correct in mode 0, so it passes in either mode and cannot choose between them: the write test is the only thing here that tells the modes apart, and a probe meant to pick the mode has to run it in each. And the test ORs bit 0 in, which proves nothing if the bit was already set; flip the bit under test (`r ^ 0x01`), read it back, then restore. Do not write a whole-byte complement: bit 7 of register 0x01 is not a documented field (p19). And it tests bit 0 only, where this practice asks for every position: the test was written for the fault already suspected.
+**(i)** Three weaknesses in this code as deployed, found when the note was reviewed. `probeDefaults()` only reads, and this note's own finding is that reads were correct in mode 0, so it passes in either mode and cannot choose between them: the write test is the only thing here that tells the modes apart, and a probe meant to pick the mode has to run it in each. And the test ORs bit 0 in, which proves nothing if the bit was already set; flip the bit under test (`r ^ 0x01`), read it back, then restore. Do not write a whole-byte complement: bit 7 of register 0x01 is not a documented field (p19). And it tests bit 0 only, where this practice asks for every documented writable bit: the test was written for the fault already suspected.
 
 ## Practice 3: a defect that follows the frame, not the function, is the link
 
@@ -112,7 +112,7 @@ The fallback to mode 0 is there so a wrong hypothesis could not leave the device
 - **(h)** "The interrupt bus IRQ is set back to low whenever the interrupt register is read out" (p34). The datasheet does not say the read clears the INT bits themselves, and it says the noise interrupt persists while the noise stays above the threshold. What a second reader takes away is the edge: the pin has gone low before the detection path looks.
 - **(h)** Register 0x03 also holds writable bits: the antenna divider in bits 7:6 and the disturber mask in bit 5; bits 3:0 are the read-only interrupt field (p19).
 - **(p)** An earlier version of the logger read 0x03 in its stats handler and in a read-modify-write when applying configuration. A browser dashboard polling stats every four seconds took strikes away from the detection path; they were never recorded. The fix was a single reader plus a composed write (the other writable bits of 0x03 are known from configuration, so no read is needed).
-- **(p)** One read of 0x03 survived that cleanup, in the antenna-calibration handler. It was found by searching for the register address, not by behaviour. Search, do not trust the rule.
+- **(p)** One read of 0x03 survived that cleanup, in the antenna-calibration handler. It was found by searching for the register address, not by behaviour. Search, do not trust the rule: a later search found one more, in the register read-back that init prints at boot, still there in v3.5.0 and removed in v3.6.0. It ran once, before the main loop serviced any interrupt, so it could not compete with a poll, but it could clear an interrupt raised during init.
 
 **How.** The diagnostic endpoint returns a synthesized 0x03 and a note field stating that it is synthesized.
 
@@ -147,9 +147,9 @@ if (irqFlag) {
 
 **Why.**
 
-- **(h)** The statistics of the distance estimate are cleared "by just toggling the bit REG0x02[6] (high-low-high)" (p35); the bit's default is 1 (p19), so register 0x02 reads `0xC2` after reset. The datasheet does not say what the chip does while the bit is left low. **(p)** The firmware did high, low. **(f)** The device's register 0x02 read `0x82`, bit 6 clear, and no strike had ever carried a distance. After the change it read `0xC2` and strikes carried distances (1 km during the flood in Practice 3, 20 km for one later event).
+- **(h)** The statistics of the distance estimate are cleared "by just toggling the bit REG0x02[6] (high-low-high)" (p35); the bit's default is 1 (p19), so register 0x02 reads `0xC2` after reset. The datasheet does not say what the chip does while the bit is left low. **(p)** The firmware did high, low. **(f)** The device's register 0x02 read `0x82`, bit 6 clear, and no strike had ever carried a distance. After the change it read `0xC2` and strikes carried distances (distance code 1, which the datasheet defines as "storm is overhead" and not as 1 km (p34), during the flood in Practice 3; 20 km for one later event).
 - **(h)** "It is recommended to first trim the receiver antenna before the calibration of both oscillators is done", because the calibration's precision depends on the antenna's resonance (p36): a recommendation, not a requirement. `CALIB_RCO` is direct command 0x3D (p23). Registers 0x3A and 0x3B carry done (bit 7) and not-successful (bit 6) for the two oscillators (p18, p20).
-- **(h)** The step that follows the command with a display bit set for 2 ms and cleared again is given only for a chip that "is set in power-down mode", and the datasheet contradicts itself about which bit: the sentence names the TRCO, the bit it gives is REG0x08[6], and the register table makes bit 6 `DISP_SRCO` and bit 5 `DISP_TRCO` (p19, p36). Both revisions read the same. Which bit the logger pulses was not checked against this. **(p)** The firmware issued `CALIB_RCO` straight after reset, before applying the stored capacitor, never re-ran it after the antenna calibration endpoint changed the capacitor, and printed 0x3A/0x3B without testing them.
+- **(h)** The step that follows the command with a display bit set for 2 ms and cleared again is given only for a chip that "is set in power-down mode", and the datasheet contradicts itself about which bit: the sentence names the TRCO, the bit it gives is REG0x08[6], and the register table makes bit 6 `DISP_SRCO` and bit 5 `DISP_TRCO` (p19, p36). Both revisions read the same. The logger pulses bit 5, `DISP_TRCO`, the oscillator the sentence names, and does so without having been in power-down **(p)**; whether the pulse has any effect there is not known. **(p)** The firmware issued `CALIB_RCO` straight after reset, before applying the stored capacitor, never re-ran it after the antenna calibration endpoint changed the capacitor, and printed 0x3A/0x3B without testing them.
 - **(f)** After reordering, both oscillators report done and not failed. Whether they did before is unknown; nobody had looked.
 - **(i)** A half-run sequence does not fail. It leaves the part in a legal state that means something else.
 
@@ -183,15 +183,30 @@ if (irqFlag) {
 
 - A field that should vary never did: distance was "out of range" on every record.
 - A second sensor never agreed: no strike coincided with a flash.
-- The events kept a schedule: 86% fell in one hour, at the same minutes, every night. Weather does not do that; something on a timer does.
+- The events kept a schedule: 86% fell in one hour, at the same minutes, on all but one of the days that logged anything. Weather does not do that; something on a timer does.
 - A counter was 76 times over the project's own health threshold (about 760 disturbers a minute against a stated limit of 10).
 
 None of these needs a bench. `curl` and a dozen lines of Python found them.
 
+## The first storm after the fixes (f)
+
+On 2026-12-22 a thunderstorm passed the device, which had run v3.5.0 (outdoor gain, 2/2/2) for 8.6 days without a reboot.
+
+| Observation | Before the review | 2026-12-14 to 2026-12-22 |
+|---|---|---|
+| RF strikes carrying a distance | 0 of 500 | 36 of 36 |
+| RF strikes outside the storm | not known (no storm record kept) | 1, logged 17 s after boot |
+| RF strikes in the 02:00 hour | 430 of 500 | 0 in 8 nights |
+| Disturbers | about 12.7 per second | about 1 per hour (203 in 8.6 days) |
+
+The storm itself logged 35 strikes in 89 minutes, and the distance only ever fell: 34 km (1), 24 km (3), 17 km (1), 12 km (4), 8 km (26). The distance is the chip's estimate for the leading edge of the storm, not for each strike. The owner reported the storm passing; the strikes were not compared with a lightning network.
+
+The co-located light sensor confirmed none of the 35. The largest change it saw was 4 ADC counts, over a night background of 3 counts with 1 count of flicker, and the firmware asked for a fixed 80. **(i)** A fixed threshold chosen in daylight is out of reach in the dark, so a second sensor that never agrees (Practice 10) can also mean that the second sensor cannot. v3.6.0 derives the threshold from the background; it has not yet seen a storm. Whether the sensor's view of the sky or its load resistor is the larger limit is open.
+
 ## Pre-flight checklist
 
 - [ ] SPI mode, bit order and maximum clock copied from the datasheet into one `SPISettings`, used through `beginTransaction()` on every access. **(b, h)**
-- [ ] Reset values read back at boot; every bit position written and read back, bit 0 and bit 7 included. **(f)**
+- [ ] Reset values read back at boot; every documented writable bit written both ways and read back, bit 0 included. **(f)**
 - [ ] Link health (`responding`, mode in use, write test) in the device's status output. **(p)**
 - [ ] Every clear-on-read register has one reader; found by searching for the address. **(h, p)**
 - [ ] Interrupts serviced no earlier than the datasheet's settle time after the edge; no blind periodic read. **(h, p)**
@@ -221,7 +236,8 @@ None of these needs a bench. `curl` and a dozen lines of Python found them.
 - **The code fragments.** They are excerpts and were not compiled for this note; the Practice 5 fragment differs from what the device runs.
 - **The mechanism of the bit-0 loss.** No logic-analyser capture was taken. "Written values were shifted" is one reading of one calibration result, and the addressing argues against it (Practice 3).
 - **Attribution.** Mode, CL_STAT, calibration order and the energy mask shipped together.
-- **The nightly cluster.** Whether it disappears on the corrected link and baseline settings was not yet known.
+- **The nightly cluster.** It was absent for 8 nights after the change. The link fixes and the move to outdoor gain happened together, so which of them ended it is not known, nor is what caused it.
+- **The storm record.** One storm, one site, no comparison with a lightning network.
 - **Open observations (f).** Twice after an over-the-air update the device answered ping but not HTTP from about 65 to 190 s of uptime, then recovered without rebooting; cause unknown, and not shown to be new. One strike was logged 17 s after a boot, before the clock had synced, which may be an artefact of chip initialisation.
 - **Other parts and other cores.** The (b) claims are for ESP8266 core 3.1.2 only. arduino-esp32's `SPIClass` was not read for this note.
 - Several later changes (register shadow, adaptive noise floor, rate-limited logging) were deployed but not exercised by events before this was written.
@@ -231,4 +247,4 @@ None of these needs a bench. `curl` and a dozen lines of Python found them.
 - ESP8266 Arduino core 3.1.2 (`framework-arduinoespressif8266 3.30102.0`): `libraries/SPI/SPI.cpp` (`begin()` `:65-87`, `beginTransaction()` `:142-147`, `endTransaction()` `:149-150`, `setDataMode()` `:152-182`), `libraries/SPI/SPI.h` (`SPI_MODE*` `:38-41`, default `SPISettings()` `:45`). Upstream: https://github.com/esp8266/Arduino/tree/3.1.2
 - ams AS3935 Franklin Lightning Sensor IC datasheet [v1-04] 2016-Jan-13 (43 pages), as hosted by SparkFun: https://cdn.sparkfun.com/assets/learn_tutorials/9/2/1/AS3935_Datasheet_EN_v2.pdf . ScioSense version 1-05, 2026-08: https://www.sciosense.com/wp-content/uploads/2026/09/SC-003226-DS-1-AS3935-Lightning-Sensor-Datasheet.pdf . Pages used: 9, 18 to 23, 28, 31, 32, 34 to 36.
 - ams application note AS3935-AN04, Hardware Design Guide, revision 1.2 (2013-06-17): https://www.sciosense.com/wp-content/uploads/2023/12/AS3935-Application-Note-Hardware-Design-Guide.pdf
-- The lightning logger: firmware v3.3.0 (before), v3.4.0 (SPI mode, CL_STAT, calibration order, energy mask, sweep restore), v3.5.0 (register shadow and the rest); device API captures of 2026-12-13 and 2026-12-14.
+- The lightning logger: firmware v3.3.0 (before), v3.4.0 (SPI mode, CL_STAT, calibration order, energy mask, sweep restore), v3.5.0 (register shadow and the rest), v3.6.0 (background-relative flash threshold, last stray read of 0x03 removed); device API captures of 2026-12-13, 2026-12-14 and 2026-12-22.

@@ -29,7 +29,7 @@ Source-verified best-practice guides for ESP32 firmware, mostly written with the
 
 ## Status
 
-These guides come from source and documentation research. The field measurements come from two ESP32-S3 projects (a display dashboard for most guides, a NerdMiner_v2 fork for the debugging and battery guides) and, for the ESP8266 notes, single ESP8266 projects (the WiFi note draws on two, the SPI sensor note on one lightning logger at one site over two days); they are not portable constants. The appliance case study reports the UPS project author's measurements and design notes, not measurements made for this repository. Radio coexistence, battery life and long-outage recovery have not been tested on hardware. Corrections are welcome: open an issue with a primary source or a reproducer. Past corrections are listed in [CHANGELOG.md](CHANGELOG.md).
+These guides come from source and documentation research. The field measurements come from two ESP32-S3 projects (a display dashboard for most guides, a NerdMiner_v2 fork for the debugging and battery guides) and, for the ESP8266 notes, single ESP8266 projects (the WiFi note draws on two, the SPI sensor note on one lightning logger at one site, over two days of changes and one later storm); they are not portable constants. The appliance case study reports the UPS project author's measurements and design notes, not measurements made for this repository. Radio coexistence, battery life and long-outage recovery have not been tested on hardware. Corrections are welcome: open an issue with a primary source or a reproducer. Past corrections are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
